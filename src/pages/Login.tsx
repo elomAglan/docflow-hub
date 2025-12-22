@@ -19,13 +19,6 @@ interface Alert {
   message: string;
 }
 
-interface AuthResponse {
-  user: {
-    role: string;
-  };
-  token?: string;
-}
-
 export default function Login({ onLogin }: LoginProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -45,6 +38,7 @@ export default function Login({ onLogin }: LoginProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
     if (!email || !password) {
       addAlert("warning", "Veuillez remplir tous les champs.");
       return;
@@ -52,18 +46,26 @@ export default function Login({ onLogin }: LoginProps) {
 
     setLoading(true);
     try {
-      const data = (await authService.login({ email, password })) as AuthResponse;
+      const data = await authService.login({ email, password });
 
-      if (data.user && data.user.role) {
-        localStorage.setItem("role", data.user.role);
+      // ✅ Vérification du token
+      const token = authService.getToken();
+      if (!token) {
+        throw new Error("Token non reçu - contactez l'administrateur");
       }
 
-      // ✅ ACTION : Suppression du setTimeout de 1.5s
-      // La redirection est maintenant immédiate
-      onLogin?.();
-      navigate("/");
+      console.log('✅ Connexion réussie, token présent');
+      
+      addAlert("success", "Connexion réussie ! Redirection...");
+      
+      // Redirection après un court délai pour voir le message de succès
+      setTimeout(() => {
+        onLogin?.();
+        navigate("/");
+      }, 800);
       
     } catch (err: any) {
+      console.error('❌ Erreur de connexion:', err);
       addAlert("error", err.message || "Identifiants invalides");
     } finally {
       setLoading(false);
@@ -111,7 +113,7 @@ export default function Login({ onLogin }: LoginProps) {
       >
         <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl p-8 space-y-6 border border-gray-100 relative overflow-hidden">
           
-          {/* Overlay de chargement discret (seulement pendant l'appel API) */}
+          {/* Overlay de chargement */}
           {loading && (
             <div className="absolute inset-0 bg-white/60 backdrop-blur-[1px] flex items-center justify-center z-20">
               <div className="flex flex-col items-center gap-2">
@@ -141,6 +143,7 @@ export default function Login({ onLogin }: LoginProps) {
                   className="pl-10 h-11 transition-all"
                   placeholder="nom@exemple.com"
                   disabled={loading}
+                  autoComplete="email"
                 />
               </div>
             </div>
@@ -158,6 +161,7 @@ export default function Login({ onLogin }: LoginProps) {
                   className="pl-10 h-11 transition-all"
                   placeholder="••••••••"
                   disabled={loading}
+                  autoComplete="current-password"
                 />
               </div>
             </div>
@@ -168,8 +172,15 @@ export default function Login({ onLogin }: LoginProps) {
             className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white font-semibold transition-all"
             disabled={loading}
           >
-            Se connecter
+            {loading ? "Connexion en cours..." : "Se connecter"}
           </Button>
+
+          {/* Info pour tester */}
+          <div className="text-center pt-4 border-t">
+            <p className="text-xs text-gray-400">
+              Credentials de test: admin@docflow.com / admin123
+            </p>
+          </div>
         </form>
       </motion.div>
     </div>

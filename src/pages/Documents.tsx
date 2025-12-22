@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { 
   Upload, LayoutGrid, Table2, Download, Trash2, Eye,
-  Filter, Archive, X, FileText
+  Filter, Archive, X, FileText, AlertCircle
 } from 'lucide-react';
 import { useDocumentStore } from '@/store/documentStore';
 import { cn } from '@/lib/utils';
@@ -25,15 +25,23 @@ export default function Documents() {
   const [archiveReason, setArchiveReason] = useState('');
   const [archiveLocation, setArchiveLocation] = useState('');
   const [archiveNotes, setArchiveNotes] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   // 🔹 Charger les documents depuis le backend
   useEffect(() => {
     const fetchDocuments = async () => {
       try {
+        setLoading(true);
+        setError(null);
         const docs = await documentService.getAll();
+        console.log('Documents récupérés:', docs); // Debug
         setAllDocuments(docs);
-      } catch (err) {
+      } catch (err: any) {
         console.error('Erreur lors de la récupération des documents', err);
+        setError(err.message || 'Impossible de charger les documents');
+      } finally {
+        setLoading(false);
       }
     };
     fetchDocuments();
@@ -41,7 +49,7 @@ export default function Documents() {
 
   // 🔹 Filtrer les documents selon la recherche
   const filteredDocs = allDocuments.filter(doc =>
-    (doc.title?.toLowerCase().includes(searchQuery.toLowerCase()) || false) ||
+    (doc.originalName ?.toLowerCase().includes(searchQuery.toLowerCase()) || false) ||
     (doc.tags?.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase())) || false)
   );
 
@@ -71,9 +79,6 @@ export default function Documents() {
     console.log('Location:', archiveLocation);
     console.log('Notes:', archiveNotes);
 
-    // Ici tu peux appeler ton backend pour archiver les documents
-    // Exemple: documentService.archive(selectedDocs, { reason, location, notes });
-
     setShowArchiveModal(false);
     setSelectedDocs([]);
     setArchiveReason('');
@@ -82,6 +87,7 @@ export default function Documents() {
     alert(`${selectedDocs.length} document(s) archivé(s) avec succès ! (Simulé)`);
   };
 
+  // 🔹 Helpers d'affichage
   const formatFileSize = (bytes?: number) => {
     if (!bytes) return '0 B';
     if (bytes < 1024) return bytes + ' B';
@@ -89,9 +95,55 @@ export default function Documents() {
     return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
   };
 
-  const getOwnerName = (doc: DocumentType) => doc.owner?.name || 'Inconnu';
+  const getOwnerName = (doc: DocumentType) => {
+    if (doc.owner?.name) return doc.owner.name;
+    if (doc.owner?.email) return doc.owner.email;
+    return 'Non attribué';
+  };
+
+  const getDocType = (doc: DocumentType) => {
+    return doc.type?.toUpperCase() || 'N/A';
+  };
+
   const getTags = (doc: DocumentType) => doc.tags || [];
-  const getPreviewUrl = (doc: DocumentType) => doc.previewUrl || '/placeholder.png';
+  
+  const getPreviewUrl = (doc: DocumentType) => {
+    if (doc.previewUrl) return doc.previewUrl;
+    // Génère une preview par défaut selon le type
+    const type = doc.type?.toLowerCase() || '';
+    if (type.includes('pdf')) return '/icons/pdf-icon.png';
+    if (type.includes('doc')) return '/icons/doc-icon.png';
+    if (type.includes('xls')) return '/icons/excel-icon.png';
+    return '/placeholder.png';
+  };
+
+  // 🔹 Loading state
+  if (loading) {
+    return (
+      <div className="p-6 flex items-center justify-center min-h-[400px]">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Chargement des documents...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // 🔹 Error state
+  if (error) {
+    return (
+      <div className="p-6">
+        <Card className="shadow-card">
+          <CardContent className="p-12 text-center">
+            <AlertCircle className="w-12 h-12 mx-auto text-destructive mb-4" />
+            <h3 className="text-lg font-semibold mb-2">Erreur de chargement</h3>
+            <p className="text-muted-foreground mb-4">{error}</p>
+            <Button onClick={() => window.location.reload()}>Réessayer</Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -174,13 +226,20 @@ export default function Documents() {
                 />
               </div>
 
+              {/* Badge du type de fichier */}
+              <div className="absolute top-3 right-3 z-10">
+                <span className="px-2 py-1 text-xs font-semibold rounded-md bg-primary text-primary-foreground shadow-md">
+                  {getDocType(doc)}
+                </span>
+              </div>
+
               <div 
                 className="aspect-[4/3] overflow-hidden rounded-t-xl bg-muted"
                 onClick={() => navigate(`/documents/${doc.id}`)}
               >
                 <img
                   src={getPreviewUrl(doc)}
-                  alt={doc.title || 'Document'}
+                  alt={doc.originalName  || 'Document'}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
               </div>
@@ -190,18 +249,28 @@ export default function Documents() {
                 onClick={() => navigate(`/documents/${doc.id}`)}
               >
                 <div className="flex items-start justify-between mb-2">
-                  <h3 className="font-semibold truncate flex-1">{doc.title || 'Sans titre'}</h3>
+                  <h3 className="font-semibold truncate flex-1">{doc.originalName || 'Sans titre'
+}</h3>
                   <FileText className="w-4 h-4 text-muted-foreground flex-shrink-0 ml-2" />
                 </div>
                 <p className="text-sm text-muted-foreground mb-3">
                   {formatFileSize(doc.size)} • {doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('fr-FR') : ''}
                 </p>
+                {/* Propriétaire */}
+                <p className="text-xs text-muted-foreground mb-3 flex items-center gap-1">
+                  <span className="font-medium">Par:</span> {getOwnerName(doc)}
+                </p>
                 <div className="flex flex-wrap gap-2 mb-3">
-                  {getTags(doc).slice(0, 2).map((tag) => (
-                    <span key={tag} className="px-2 py-1 text-xs rounded-md bg-primary/10 text-primary">
+                  {getTags(doc).slice(0, 2).map((tag, idx) => (
+                    <span key={idx} className="px-2 py-1 text-xs rounded-md bg-primary/10 text-primary">
                       {tag}
                     </span>
                   ))}
+                  {getTags(doc).length > 2 && (
+                    <span className="px-2 py-1 text-xs rounded-md bg-muted text-muted-foreground">
+                      +{getTags(doc).length - 2}
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 pt-3 border-t opacity-0 group-hover:opacity-100 transition-opacity">
                   <Button size="sm" variant="ghost" className="flex-1 gap-1">
@@ -254,42 +323,48 @@ export default function Documents() {
                           className="w-5 h-5 rounded border-input cursor-pointer checked:bg-primary checked:border-primary"
                         />
                       </td>
-                      <td className="px-6 py-4" onClick={() => navigate(`/documents/${doc.id}`)}>
+                      <td className="px-6 py-4 cursor-pointer" onClick={() => navigate(`/documents/${doc.id}`)}>
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-lg overflow-hidden bg-muted flex-shrink-0">
-                            <img src={getPreviewUrl(doc)} alt={doc.title || 'Document'} className="w-full h-full object-cover" />
+                            <img src={getPreviewUrl(doc)} alt={doc.originalName  || 'Document'} className="w-full h-full object-cover" />
                           </div>
-                          <span className="font-medium">{doc.title || 'Sans titre'}</span>
+                          <span className="font-medium">{doc.originalName || 'Sans titre'
+}</span>
                         </div>
                       </td>
-                      <td className="px-6 py-4" onClick={() => navigate(`/documents/${doc.id}`)}>
-                        <span className="text-sm text-muted-foreground uppercase">{doc.type || 'inconnu'}</span>
+                      <td className="px-6 py-4 cursor-pointer" onClick={() => navigate(`/documents/${doc.id}`)}>
+                        <span className="text-sm font-semibold text-primary">{getDocType(doc)}</span>
                       </td>
-                      <td className="px-6 py-4 text-sm text-muted-foreground" onClick={() => navigate(`/documents/${doc.id}`)}>
+                      <td className="px-6 py-4 text-sm text-muted-foreground cursor-pointer" onClick={() => navigate(`/documents/${doc.id}`)}>
                         {formatFileSize(doc.size)}
                       </td>
-                      <td className="px-6 py-4" onClick={() => navigate(`/documents/${doc.id}`)}>
+                      <td className="px-6 py-4 cursor-pointer" onClick={() => navigate(`/documents/${doc.id}`)}>
                         <div className="flex flex-wrap gap-1">
-                          {getTags(doc).slice(0, 2).map(tag => (
-                            <span key={tag} className="px-2 py-1 text-xs rounded-md bg-primary/10 text-primary">{tag}</span>
+                          {getTags(doc).slice(0, 2).map((tag, idx) => (
+                            <span key={idx} className="px-2 py-1 text-xs rounded-md bg-primary/10 text-primary">{tag}</span>
                           ))}
+                          {getTags(doc).length > 2 && (
+                            <span className="px-2 py-1 text-xs rounded-md bg-muted text-muted-foreground">
+                              +{getTags(doc).length - 2}
+                            </span>
+                          )}
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-sm text-muted-foreground" onClick={() => navigate(`/documents/${doc.id}`)}>
+                      <td className="px-6 py-4 text-sm text-muted-foreground cursor-pointer" onClick={() => navigate(`/documents/${doc.id}`)}>
                         {getOwnerName(doc)}
                       </td>
-                      <td className="px-6 py-4 text-sm text-muted-foreground" onClick={() => navigate(`/documents/${doc.id}`)}>
-                        {doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('fr-FR') : ''}
+                      <td className="px-6 py-4 text-sm text-muted-foreground cursor-pointer" onClick={() => navigate(`/documents/${doc.id}`)}>
+                        {doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('fr-FR') : 'N/A'}
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center justify-end gap-2">
                           <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); navigate(`/documents/${doc.id}`); }}>
                             <Eye className="w-4 h-4" />
                           </Button>
-                          <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); alert(`Télécharger: ${doc.title || 'Document'}`); }}>
+                          <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); alert(`Télécharger: ${doc.originalName  || 'Document'}`); }}>
                             <Download className="w-4 h-4" />
                           </Button>
-                          <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); alert(`Supprimer: ${doc.title || 'Document'}`); }}>
+                          <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); alert(`Supprimer: ${doc.originalName  || 'Document'}`); }}>
                             <Trash2 className="w-4 h-4" />
                           </Button>
                         </div>
@@ -304,14 +379,20 @@ export default function Documents() {
       )}
 
       {/* Empty state */}
-      {filteredDocs.length === 0 && (
+      {filteredDocs.length === 0 && !loading && (
         <Card className="shadow-card">
           <CardContent className="p-12 text-center">
             <FileText className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
             <h3 className="text-lg font-semibold mb-2">Aucun document trouvé</h3>
             <p className="text-muted-foreground mb-4">
-              Essayez de modifier vos critères de recherche
+              {searchQuery ? 'Essayez de modifier vos critères de recherche' : 'Commencez par uploader votre premier document'}
             </p>
+            {!searchQuery && (
+              <Button onClick={() => navigate('/upload')} className="gap-2">
+                <Upload className="w-4 h-4" />
+                Uploader un document
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}
@@ -350,7 +431,8 @@ export default function Documents() {
                     {allDocuments.filter(doc => selectedDocs.includes(doc.id)).slice(0,3).map(doc => (
                       <li key={doc.id} className="flex items-center gap-2">
                         <span className="w-1.5 h-1.5 bg-primary rounded-full"></span>
-                        {doc.title || 'Sans titre'}
+                        {doc.originalName || 'Sans titre'
+}
                       </li>
                     ))}
                     {selectedDocs.length > 3 && (
