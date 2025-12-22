@@ -39,6 +39,10 @@ export default function DocumentDetail() {
         description={document.description || 'Détails du document'}
         actions={
           <>
+
+                <Button variant="outline" className="gap-2" onClick={() => navigate('/documents')}>
+        ← Retour
+      </Button>
             <Button variant="outline" className="gap-2">
               <Edit className="w-4 h-4" />
               Modifier

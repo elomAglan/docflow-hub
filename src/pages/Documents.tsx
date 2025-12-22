@@ -1,38 +1,97 @@
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { 
-  Upload, 
-  LayoutGrid, 
-  Table2, 
-  Download, 
-  Trash2, 
-  Eye,
-  Filter,
-  FileText
+  Upload, LayoutGrid, Table2, Download, Trash2, Eye,
+  Filter, Archive, X, FileText
 } from 'lucide-react';
-import { mockDocuments } from '@/lib/mockData';
-import { useNavigate } from 'react-router-dom';
 import { useDocumentStore } from '@/store/documentStore';
-import { useState } from 'react';
 import { cn } from '@/lib/utils';
+import { documentService, Document as DocumentType } from '@/services/document.service';
 
 export default function Documents() {
   const navigate = useNavigate();
   const { viewMode, setViewMode } = useDocumentStore();
-  const [searchQuery, setSearchQuery] = useState('');
 
-  const filteredDocs = mockDocuments.filter(doc =>
-    doc.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    doc.tags.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()))
+  const [allDocuments, setAllDocuments] = useState<DocumentType[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedDocs, setSelectedDocs] = useState<string[]>([]);
+  const [showArchiveModal, setShowArchiveModal] = useState(false);
+  const [archiveReason, setArchiveReason] = useState('');
+  const [archiveLocation, setArchiveLocation] = useState('');
+  const [archiveNotes, setArchiveNotes] = useState('');
+
+  // 🔹 Charger les documents depuis le backend
+  useEffect(() => {
+    const fetchDocuments = async () => {
+      try {
+        const docs = await documentService.getAll();
+        setAllDocuments(docs);
+      } catch (err) {
+        console.error('Erreur lors de la récupération des documents', err);
+      }
+    };
+    fetchDocuments();
+  }, []);
+
+  // 🔹 Filtrer les documents selon la recherche
+  const filteredDocs = allDocuments.filter(doc =>
+    (doc.title?.toLowerCase().includes(searchQuery.toLowerCase()) || false) ||
+    (doc.tags?.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase())) || false)
   );
 
-  const formatFileSize = (bytes: number) => {
+  // 🔹 Sélection / désélection
+  const toggleSelectDoc = (docId: string) => {
+    setSelectedDocs(prev =>
+      prev.includes(docId)
+        ? prev.filter(id => id !== docId)
+        : [...prev, docId]
+    );
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedDocs.length === filteredDocs.length && filteredDocs.length > 0) {
+      setSelectedDocs([]);
+    } else {
+      setSelectedDocs(filteredDocs.map(doc => doc.id));
+    }
+  };
+
+  // 🔹 Archivage
+  const handleArchive = () => setShowArchiveModal(true);
+
+  const confirmArchive = () => {
+    console.log('Archiving documents:', selectedDocs);
+    console.log('Reason:', archiveReason);
+    console.log('Location:', archiveLocation);
+    console.log('Notes:', archiveNotes);
+
+    // Ici tu peux appeler ton backend pour archiver les documents
+    // Exemple: documentService.archive(selectedDocs, { reason, location, notes });
+
+    setShowArchiveModal(false);
+    setSelectedDocs([]);
+    setArchiveReason('');
+    setArchiveLocation('');
+    setArchiveNotes('');
+    alert(`${selectedDocs.length} document(s) archivé(s) avec succès ! (Simulé)`);
+  };
+
+  const formatFileSize = (bytes?: number) => {
+    if (!bytes) return '0 B';
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(2) + ' KB';
     return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
   };
+
+  const getOwnerName = (doc: DocumentType) => doc.owner?.name || 'Inconnu';
+  const getTags = (doc: DocumentType) => doc.tags || [];
+  const getPreviewUrl = (doc: DocumentType) => doc.previewUrl || '/placeholder.png';
 
   return (
     <div className="p-6 space-y-6">
@@ -41,6 +100,18 @@ export default function Documents() {
         description="Gérez tous vos documents en un seul endroit"
         actions={
           <>
+            {selectedDocs.length > 0 && (
+              <>
+                <Button variant="outline" className="gap-2" onClick={() => setSelectedDocs([])}>
+                  <X className="w-4 h-4" />
+                  Désélectionner ({selectedDocs.length})
+                </Button>
+                <Button variant="secondary" className="gap-2" onClick={handleArchive}>
+                  <Archive className="w-4 h-4" />
+                  Archiver ({selectedDocs.length})
+                </Button>
+              </>
+            )}
             <Button variant="outline" className="gap-2">
               <Filter className="w-4 h-4" />
               Filtres
@@ -55,31 +126,29 @@ export default function Documents() {
 
       {/* Toolbar */}
       <Card className="shadow-card">
-        <CardContent className="p-4">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex-1 max-w-md">
-              <Input
-                placeholder="Rechercher par titre ou tags..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant={viewMode === 'table' ? 'secondary' : 'ghost'}
-                size="icon"
-                onClick={() => setViewMode('table')}
-              >
-                <Table2 className="w-4 h-4" />
-              </Button>
-              <Button
-                variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
-                size="icon"
-                onClick={() => setViewMode('grid')}
-              >
-                <LayoutGrid className="w-4 h-4" />
-              </Button>
-            </div>
+        <CardContent className="p-4 flex items-center justify-between gap-4">
+          <div className="flex-1 max-w-md">
+            <Input
+              placeholder="Rechercher par titre ou tags..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant={viewMode === 'table' ? 'secondary' : 'ghost'}
+              size="icon"
+              onClick={() => setViewMode('table')}
+            >
+              <Table2 className="w-4 h-4" />
+            </Button>
+            <Button
+              variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
+              size="icon"
+              onClick={() => setViewMode('grid')}
+            >
+              <LayoutGrid className="w-4 h-4" />
+            </Button>
           </div>
         </CardContent>
       </Card>
@@ -90,30 +159,46 @@ export default function Documents() {
           {filteredDocs.map((doc) => (
             <Card
               key={doc.id}
-              className="shadow-card hover:shadow-card-hover transition-shadow cursor-pointer group"
-              onClick={() => navigate(`/documents/${doc.id}`)}
+              className={cn(
+                "shadow-card hover:shadow-card-hover transition-shadow cursor-pointer group relative",
+                selectedDocs.includes(doc.id) ? 'ring-2 ring-primary/50' : ''
+              )}
             >
-              <div className="aspect-[4/3] overflow-hidden rounded-t-xl bg-muted">
+              <div className="absolute top-3 left-3 z-10">
+                <input
+                  type="checkbox"
+                  checked={selectedDocs.includes(doc.id)}
+                  onChange={() => toggleSelectDoc(doc.id)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-5 h-5 rounded border-input cursor-pointer bg-card shadow-md checked:bg-primary checked:border-primary"
+                />
+              </div>
+
+              <div 
+                className="aspect-[4/3] overflow-hidden rounded-t-xl bg-muted"
+                onClick={() => navigate(`/documents/${doc.id}`)}
+              >
                 <img
-                  src={doc.previewUrl}
-                  alt={doc.title}
+                  src={getPreviewUrl(doc)}
+                  alt={doc.title || 'Document'}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
               </div>
-              <CardContent className="p-4">
+              
+              <CardContent 
+                className="p-4"
+                onClick={() => navigate(`/documents/${doc.id}`)}
+              >
                 <div className="flex items-start justify-between mb-2">
-                  <h3 className="font-semibold truncate flex-1">{doc.title}</h3>
+                  <h3 className="font-semibold truncate flex-1">{doc.title || 'Sans titre'}</h3>
                   <FileText className="w-4 h-4 text-muted-foreground flex-shrink-0 ml-2" />
                 </div>
                 <p className="text-sm text-muted-foreground mb-3">
-                  {formatFileSize(doc.size)} • {new Date(doc.createdAt).toLocaleDateString('fr-FR')}
+                  {formatFileSize(doc.size)} • {doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('fr-FR') : ''}
                 </p>
                 <div className="flex flex-wrap gap-2 mb-3">
-                  {doc.tags.slice(0, 2).map((tag) => (
-                    <span
-                      key={tag}
-                      className="px-2 py-1 text-xs rounded-md bg-primary/10 text-primary"
-                    >
+                  {getTags(doc).slice(0, 2).map((tag) => (
+                    <span key={tag} className="px-2 py-1 text-xs rounded-md bg-primary/10 text-primary">
                       {tag}
                     </span>
                   ))}
@@ -141,6 +226,14 @@ export default function Documents() {
               <table className="w-full">
                 <thead className="border-b bg-muted/50">
                   <tr>
+                    <th className="w-16 px-6 py-3 text-left">
+                      <input
+                        type="checkbox"
+                        checked={selectedDocs.length === filteredDocs.length && filteredDocs.length > 0}
+                        onChange={toggleSelectAll}
+                        className="w-5 h-5 rounded border-input cursor-pointer checked:bg-primary checked:border-primary"
+                      />
+                    </th>
                     <th className="px-6 py-3 text-left text-sm font-medium">Titre</th>
                     <th className="px-6 py-3 text-left text-sm font-medium">Type</th>
                     <th className="px-6 py-3 text-left text-sm font-medium">Taille</th>
@@ -152,52 +245,51 @@ export default function Documents() {
                 </thead>
                 <tbody className="divide-y">
                   {filteredDocs.map((doc) => (
-                    <tr
-                      key={doc.id}
-                      className="hover:bg-muted/50 cursor-pointer transition-colors"
-                      onClick={() => navigate(`/documents/${doc.id}`)}
-                    >
-                      <td className="px-6 py-4">
+                    <tr key={doc.id} className={cn("hover:bg-muted/50 transition-colors", selectedDocs.includes(doc.id) ? 'bg-primary/5' : '')}>
+                      <td className="w-16 px-6 py-4" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={selectedDocs.includes(doc.id)}
+                          onChange={() => toggleSelectDoc(doc.id)}
+                          className="w-5 h-5 rounded border-input cursor-pointer checked:bg-primary checked:border-primary"
+                        />
+                      </td>
+                      <td className="px-6 py-4" onClick={() => navigate(`/documents/${doc.id}`)}>
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-lg overflow-hidden bg-muted flex-shrink-0">
-                            <img src={doc.previewUrl} alt={doc.title} className="w-full h-full object-cover" />
+                            <img src={getPreviewUrl(doc)} alt={doc.title || 'Document'} className="w-full h-full object-cover" />
                           </div>
-                          <span className="font-medium">{doc.title}</span>
+                          <span className="font-medium">{doc.title || 'Sans titre'}</span>
                         </div>
                       </td>
-                      <td className="px-6 py-4">
-                        <span className="text-sm text-muted-foreground uppercase">{doc.type}</span>
+                      <td className="px-6 py-4" onClick={() => navigate(`/documents/${doc.id}`)}>
+                        <span className="text-sm text-muted-foreground uppercase">{doc.type || 'inconnu'}</span>
                       </td>
-                      <td className="px-6 py-4 text-sm text-muted-foreground">
+                      <td className="px-6 py-4 text-sm text-muted-foreground" onClick={() => navigate(`/documents/${doc.id}`)}>
                         {formatFileSize(doc.size)}
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-6 py-4" onClick={() => navigate(`/documents/${doc.id}`)}>
                         <div className="flex flex-wrap gap-1">
-                          {doc.tags.slice(0, 2).map((tag) => (
-                            <span
-                              key={tag}
-                              className="px-2 py-1 text-xs rounded-md bg-primary/10 text-primary"
-                            >
-                              {tag}
-                            </span>
+                          {getTags(doc).slice(0, 2).map(tag => (
+                            <span key={tag} className="px-2 py-1 text-xs rounded-md bg-primary/10 text-primary">{tag}</span>
                           ))}
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-sm text-muted-foreground">
-                        {doc.owner.name}
+                      <td className="px-6 py-4 text-sm text-muted-foreground" onClick={() => navigate(`/documents/${doc.id}`)}>
+                        {getOwnerName(doc)}
                       </td>
-                      <td className="px-6 py-4 text-sm text-muted-foreground">
-                        {new Date(doc.createdAt).toLocaleDateString('fr-FR')}
+                      <td className="px-6 py-4 text-sm text-muted-foreground" onClick={() => navigate(`/documents/${doc.id}`)}>
+                        {doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('fr-FR') : ''}
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center justify-end gap-2">
-                          <Button size="sm" variant="ghost">
+                          <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); navigate(`/documents/${doc.id}`); }}>
                             <Eye className="w-4 h-4" />
                           </Button>
-                          <Button size="sm" variant="ghost">
+                          <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); alert(`Télécharger: ${doc.title || 'Document'}`); }}>
                             <Download className="w-4 h-4" />
                           </Button>
-                          <Button size="sm" variant="ghost">
+                          <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); alert(`Supprimer: ${doc.title || 'Document'}`); }}>
                             <Trash2 className="w-4 h-4" />
                           </Button>
                         </div>
@@ -211,6 +303,7 @@ export default function Documents() {
         </Card>
       )}
 
+      {/* Empty state */}
       {filteredDocs.length === 0 && (
         <Card className="shadow-card">
           <CardContent className="p-12 text-center">
@@ -221,6 +314,65 @@ export default function Documents() {
             </p>
           </CardContent>
         </Card>
+      )}
+
+      {/* Archive Modal */}
+      {showArchiveModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+          <Card className="max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <CardContent className="p-6">
+              <div className="flex justify-between items-start mb-4">
+                <h2 className="text-2xl font-bold">Archiver les documents</h2>
+                <Button variant="ghost" size="icon" onClick={() => setShowArchiveModal(false)}>
+                  <X className="w-5 h-5" />
+                </Button>
+              </div>
+              <p className="text-muted-foreground mb-6">
+                Vous êtes sur le point d'archiver <strong>{selectedDocs.length}</strong> document(s).
+              </p>
+
+              <div className="space-y-4">
+                <div>
+                  <Label htmlFor="archive-reason" className="mb-2 block">Raison de l'archivage <span className="text-destructive">*</span></Label>
+                  <Input id="archive-reason" placeholder="Ex: Projet terminé" value={archiveReason} onChange={(e) => setArchiveReason(e.target.value)} />
+                </div>
+                <div>
+                  <Label htmlFor="archive-location" className="mb-2 block">Emplacement d'archivage <span className="text-destructive">*</span></Label>
+                  <Input id="archive-location" placeholder="Ex: Archives/2024/Q4" value={archiveLocation} onChange={(e) => setArchiveLocation(e.target.value)} />
+                </div>
+                <div>
+                  <Label htmlFor="archive-notes" className="mb-2 block">Notes additionnelles (optionnel)</Label>
+                  <Textarea id="archive-notes" placeholder="Ajoutez des notes..." value={archiveNotes} onChange={(e) => setArchiveNotes(e.target.value)} rows={4} />
+                </div>
+                <Card className="bg-muted/30 p-4">
+                  <p className="font-medium mb-2 text-sm">Documents sélectionnés:</p>
+                  <ul className="space-y-1 text-sm text-muted-foreground">
+                    {allDocuments.filter(doc => selectedDocs.includes(doc.id)).slice(0,3).map(doc => (
+                      <li key={doc.id} className="flex items-center gap-2">
+                        <span className="w-1.5 h-1.5 bg-primary rounded-full"></span>
+                        {doc.title || 'Sans titre'}
+                      </li>
+                    ))}
+                    {selectedDocs.length > 3 && (
+                      <li className="flex items-center gap-2 text-sm text-muted">
+                        <span className="w-1.5 h-1.5 bg-muted-foreground rounded-full"></span>
+                        Et {selectedDocs.length - 3} autre(s)...
+                      </li>
+                    )}
+                  </ul>
+                </Card>
+              </div>
+
+              <div className="flex items-center gap-3 mt-6 pt-6 border-t">
+                <Button variant="outline" className="flex-1" onClick={() => setShowArchiveModal(false)}>Annuler</Button>
+                <Button className="flex-1 gap-2" onClick={confirmArchive} disabled={!archiveReason || !archiveLocation}>
+                  <Archive className="w-4 h-4" />
+                  Archiver
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       )}
     </div>
   );

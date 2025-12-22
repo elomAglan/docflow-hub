@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -5,24 +7,26 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Upload as UploadIcon, FileText, X } from 'lucide-react';
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useToast } from '@/hooks/use-toast';
+import { documentService } from '@/services/document.service';
 
 export default function Upload() {
   const navigate = useNavigate();
   const { toast } = useToast();
+
   const [files, setFiles] = useState<File[]>([]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState('');
 
+  // Drag & drop
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     const droppedFiles = Array.from(e.dataTransfer.files);
     setFiles([...files, ...droppedFiles]);
   };
 
+  // Sélection via input
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       const selectedFiles = Array.from(e.target.files);
@@ -30,34 +34,51 @@ export default function Upload() {
     }
   };
 
+  // Supprimer un fichier avant upload
   const removeFile = (index: number) => {
     setFiles(files.filter((_, i) => i !== index));
   };
 
-  const handleUpload = () => {
-    if (files.length === 0) {
-      toast({
-        title: "Erreur",
-        description: "Veuillez sélectionner au moins un fichier",
-        variant: "destructive"
-      });
-      return;
-    }
-
-    toast({
-      title: "Upload réussi",
-      description: `${files.length} document(s) uploadé(s) avec succès`,
-    });
-
-    setTimeout(() => {
-      navigate('/documents');
-    }, 1500);
-  };
-
+  // Format taille fichier
   const formatFileSize = (bytes: number) => {
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(2) + ' KB';
     return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  };
+
+  // Upload via documentService
+  const handleUpload = async () => {
+    if (files.length === 0) {
+      toast({
+        title: 'Erreur',
+        description: 'Veuillez sélectionner au moins un fichier',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    try {
+      await documentService.upload({
+        files,
+        title,
+        description,
+        tags,
+        // userId, companyId si nécessaire
+      });
+
+      toast({
+        title: 'Upload réussi',
+        description: `${files.length} document(s) uploadé(s) avec succès`,
+      });
+
+      setTimeout(() => navigate('/documents'), 1500);
+    } catch (error: any) {
+      toast({
+        title: 'Erreur',
+        description: error.message || 'Échec de l\'upload',
+        variant: 'destructive',
+      });
+    }
   };
 
   return (
@@ -99,7 +120,7 @@ export default function Upload() {
                 </label>
               </div>
 
-              {/* File List */}
+              {/* Liste des fichiers sélectionnés */}
               {files.length > 0 && (
                 <div className="mt-6 space-y-3">
                   <h4 className="font-medium">Fichiers sélectionnés ({files.length})</h4>
@@ -132,7 +153,7 @@ export default function Upload() {
           </Card>
         </div>
 
-        {/* Metadata Form */}
+        {/* Formulaire métadonnées */}
         <div>
           <Card className="shadow-card">
             <CardContent className="p-6 space-y-4">
@@ -179,6 +200,7 @@ export default function Upload() {
                   <UploadIcon className="w-4 h-4 mr-2" />
                   Uploader {files.length > 0 && `(${files.length})`}
                 </Button>
+
                 <Button
                   variant="outline"
                   onClick={() => navigate('/documents')}
