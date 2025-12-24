@@ -1,12 +1,13 @@
+// @/services/document.service.ts
+
 export interface UploadDocumentPayload {
   files: File[];
   description?: string;
-  tags?: string;          // Chaîne séparée par des virgules
-  companyId?: string;     // Optionnel si tu veux lier à une entreprise
-  visibility?: 'private' | 'public'; // Nouveau champ pour la visibilité
+  tags?: string; // Chaîne séparée par des virgules
+  categoryId: string; 
+  visibility?: 'private' | 'public';
 }
 
-// Typage des documents récupérés depuis le backend
 export interface Document {
   id: string;
   description?: string;
@@ -14,108 +15,148 @@ export interface Document {
   type?: string;
   owner?: { id: string; name: string; email?: string };
   company?: { id: string; name: string };
+  category?: { id: string; name: string };
   visibility?: 'private' | 'public';
   createdAt: string;
   updatedAt?: string;
+  deletedAt?: string; // 🔹 Ajouté pour identifier les documents en corbeille
   size?: number;
-  previewUrl?: string;
   originalName?: string;
   mime?: string;
+  url?: string; 
+  previewUrl?: string; 
 }
 
-/**
- * 🔹 Récupère le token JWT depuis le localStorage
- */
+const API_BASE_URL = 'http://localhost:3000';
+
 const getAuthToken = (): string | null => {
   return localStorage.getItem('token') || localStorage.getItem('access_token');
 };
 
-/**
- * 🔹 Headers par défaut avec authentification
- */
-const getAuthHeaders = (): HeadersInit => {
+const getAuthHeaders = (isFormData: boolean = false): HeadersInit => {
   const token = getAuthToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  const headers: Record<string, string> = {};
+  
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  
+  if (!isFormData) {
+    headers['Content-Type'] = 'application/json';
+  }
+  
+  return headers;
 };
 
 export const documentService = {
   /**
-   * 🔹 Upload de documents vers le backend NestJS (avec JWT)
+   * Upload de documents
    */
   upload: async (payload: UploadDocumentPayload) => {
-    const formData = new FormData();
+    if (!payload.categoryId) throw new Error('La catégorie est obligatoire');
 
+    const formData = new FormData();
     payload.files.forEach(file => formData.append('files', file));
+    formData.append('categoryId', payload.categoryId);
+    
     if (payload.description) formData.append('description', payload.description);
     if (payload.tags) formData.append('tags', payload.tags);
-    if (payload.companyId) formData.append('companyId', payload.companyId);
     if (payload.visibility) formData.append('visibility', payload.visibility);
 
-    const res = await fetch('http://localhost:3000/documents/upload', {
+    const res = await fetch(`${API_BASE_URL}/documents/upload`, {
       method: 'POST',
-      headers: getAuthHeaders(), // 👈 Ajoute le token JWT
+      headers: getAuthHeaders(true),
       body: formData,
     });
 
-    if (!res.ok) {
-      const errorData = await res.json().catch(() => ({ message: 'Erreur inconnue' }));
-      throw new Error(errorData.message || "Erreur lors de l'upload");
-    }
-
+    if (!res.ok) throw new Error("Erreur lors de l'upload");
     return await res.json();
   },
 
   /**
-   * 🔹 Récupérer tous les documents visibles (avec JWT)
+   * Récupérer tous les documents actifs
    */
   getAll: async (): Promise<Document[]> => {
-    const res = await fetch('http://localhost:3000/documents', {
+    const res = await fetch(`${API_BASE_URL}/documents`, {
       headers: getAuthHeaders(),
     });
 
-    if (!res.ok) {
-      if (res.status === 401) throw new Error('Session expirée, veuillez vous reconnecter');
-      throw new Error('Impossible de récupérer les documents');
-    }
-
-    return (await res.json()) as Document[];
+    if (!res.ok) throw new Error('Impossible de récupérer les documents');
+    const docs = await res.json();
+    return docs.map((doc: Document) => ({
+      ...doc,
+      url: doc.url?.startsWith('http') ? doc.url : `${API_BASE_URL}${doc.url}`
+    }));
   },
 
   /**
-   * 🔹 Récupérer un document par ID (avec JWT)
+   * 🔹 Récupérer les documents de la CORBEILLE
+   */
+  findTrash: async (): Promise<Document[]> => {
+    const res = await fetch(`${API_BASE_URL}/documents/trash`, {
+      headers: getAuthHeaders(),
+    });
+
+    if (!res.ok) throw new Error('Impossible de récupérer la corbeille');
+    const docs = await res.json();
+    return docs.map((doc: Document) => ({
+      ...doc,
+      url: doc.url?.startsWith('http') ? doc.url : `${API_BASE_URL}${doc.url}`
+    }));
+  },
+
+  /**
+   * Récupérer un document par ID
    */
   getById: async (id: string): Promise<Document> => {
-    const res = await fetch(`http://localhost:3000/documents/${id}`, {
+    const res = await fetch(`${API_BASE_URL}/documents/${id}`, {
       headers: getAuthHeaders(),
     });
-
     if (!res.ok) throw new Error('Document non trouvé');
-
-    return (await res.json()) as Document;
+    return await res.json();
   },
 
   /**
-   * 🔹 Télécharger un fichier (avec JWT)
+   * Télécharger le fichier binaire (Blob)
    */
   downloadFile: async (id: string): Promise<Blob> => {
-    const res = await fetch(`http://localhost:3000/documents/${id}/file`, {
+    const res = await fetch(`${API_BASE_URL}/documents/${id}/file`, {
       headers: getAuthHeaders(),
     });
-
-    if (!res.ok) throw new Error('Impossible de télécharger le fichier');
-
+    if (!res.ok) throw new Error('Erreur de téléchargement');
     return await res.blob();
   },
 
   /**
-   * 🔹 Supprimer un document (avec JWT)
+   * 🔹 Envoyer à la corbeille (Soft Delete)
    */
   delete: async (id: string): Promise<void> => {
-    const res = await fetch(`http://localhost:3000/documents/${id}`, {
+    const res = await fetch(`${API_BASE_URL}/documents/${id}`, {
       method: 'DELETE',
       headers: getAuthHeaders(),
     });
-
     if (!res.ok) throw new Error('Impossible de supprimer le document');
+  },
+
+  /**
+   * 🔹 RESTAURER un document de la corbeille
+   */
+  restore: async (id: string): Promise<void> => {
+    const res = await fetch(`${API_BASE_URL}/documents/${id}/restore`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Impossible de restaurer le document');
+  },
+
+  /**
+   * 🔹 Suppression DÉFINITIVE
+   */
+  permanentDelete: async (id: string): Promise<void> => {
+    const res = await fetch(`${API_BASE_URL}/documents/${id}/permanent`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Impossible de supprimer définitivement');
   },
 };

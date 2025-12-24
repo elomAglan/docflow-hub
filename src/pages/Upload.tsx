@@ -1,17 +1,17 @@
-import { useState, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { 
   Upload as UploadIcon, 
   FileText, 
   X, 
-  Lock, // Corrigé ici
+  Lock, 
   Globe, 
   FilePlus,
   ImageIcon,
@@ -20,9 +20,8 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { documentService } from '@/services/document.service';
+import { CategoryService } from '@/services/category.service';
 import { cn } from '@/lib/utils';
-// Supprimez l'import useAuth s'il n'existe pas et utilisez votre service ou contexte
-// import { authService } from '@/services/auth.service'; 
 
 const getFileIcon = (fileName: string) => {
   const ext = fileName.split('.').pop()?.toLowerCase();
@@ -32,52 +31,50 @@ const getFileIcon = (fileName: string) => {
   return <FileCode className="w-8 h-8 text-slate-500" />;
 };
 
+interface Category {
+  id: string;
+  name: string;
+}
+
 export default function Upload() {
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  // RÉCUPÉRATION DU RÔLE (À adapter selon votre appli)
-  // Exemple si vous stockez l'utilisateur dans le localStorage après le login
   const userJson = localStorage.getItem('user');
   const currentUser = userJson ? JSON.parse(userJson) : null;
   const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
 
   const [files, setFiles] = useState<File[]>([]);
-  const [description, setDescription] = useState('');
   const [tags, setTags] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [categories, setCategories] = useState<Category[]>([]);
   const [visibility, setVisibility] = useState<'private' | 'public'>('private');
   const [isDragging, setIsDragging] = useState(false);
 
-  // Correction du typage : Utiliser React.DragEvent sans spécifier l'élément
-  const onDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
+  // 🔹 Récupération des catégories au montage
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const res = await CategoryService.getAll();
+        setCategories(res.data as Category[]);
+      } catch (err) {
+        toast({ title: 'Erreur', description: 'Impossible de récupérer les catégories.', variant: 'destructive' });
+      }
+    };
+    fetchCategories();
   }, []);
 
-  const onDragLeave = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-  }, []);
-
+  const onDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); }, []);
+  const onDragLeave = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(false); }, []);
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    if (e.dataTransfer.files) {
-      const droppedFiles = Array.from(e.dataTransfer.files);
-      setFiles((prev) => [...prev, ...droppedFiles]);
-    }
+    if (e.dataTransfer.files) setFiles(prev => [...prev, ...Array.from(e.dataTransfer.files)]);
   };
-
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      const selectedFiles = Array.from(e.target.files);
-      setFiles((prev) => [...prev, ...selectedFiles]);
-    }
+    if (e.target.files) setFiles(prev => [...prev, ...Array.from(e.target.files)]);
   };
-
-  const removeFile = (index: number) => {
-    setFiles(files.filter((_, i) => i !== index));
-  };
+  const removeFile = (index: number) => setFiles(files.filter((_, i) => i !== index));
 
   const formatFileSize = (bytes: number) => {
     if (bytes === 0) return '0 B';
@@ -88,44 +85,33 @@ export default function Upload() {
   };
 
   const handleUpload = async () => {
+    if (!categoryId) {
+      toast({ title: 'Catégorie manquante', description: 'Veuillez sélectionner une catégorie.', variant: 'destructive' });
+      return;
+    }
     if (files.length === 0) {
-      toast({
-        title: 'Aucun fichier',
-        description: 'Veuillez sélectionner au moins un document.',
-        variant: 'destructive',
-      });
+      toast({ title: 'Aucun fichier', description: 'Veuillez sélectionner au moins un document.', variant: 'destructive' });
       return;
     }
 
     try {
       await documentService.upload({
         files,
-        description,
         tags,
+        categoryId,
         visibility: isAdmin ? visibility : 'private',
       });
 
-      toast({
-        title: 'Succès',
-        description: `${files.length} document(s) ajouté(s) avec succès.`,
-      });
-
+      toast({ title: 'Succès', description: `${files.length} document(s) ajouté(s) avec succès.` });
       navigate('/documents');
     } catch (error: any) {
-      toast({
-        title: 'Erreur d\'envoi',
-        description: error.message || 'Une erreur est survenue.',
-        variant: 'destructive',
-      });
+      toast({ title: 'Erreur d\'envoi', description: error.message || 'Une erreur est survenue.', variant: 'destructive' });
     }
   };
 
   return (
     <div className="max-w-6xl mx-auto p-6 space-y-8">
-      <PageHeader
-        title="Nouveau document"
-        description="Ajoutez des fichiers à votre coffre-fort numérique."
-      />
+      <PageHeader title="Nouveau document" description="Ajoutez vos fichiers au coffre-fort numérique." />
 
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-6">
@@ -137,28 +123,13 @@ export default function Upload() {
               <label 
                 htmlFor="file-upload"
                 className="flex flex-col items-center justify-center p-12 text-center cursor-pointer"
-                onDrop={handleDrop}
-                onDragOver={onDragOver}
-                onDragLeave={onDragLeave}
+                onDrop={handleDrop} onDragOver={onDragOver} onDragLeave={onDragLeave}
               >
-                <div className="p-4 rounded-full bg-primary/10 mb-4">
-                  <FilePlus className="w-10 h-10 text-primary" />
-                </div>
+                <div className="p-4 rounded-full bg-primary/10 mb-4"><FilePlus className="w-10 h-10 text-primary" /></div>
                 <h3 className="text-xl font-semibold">Déposez vos documents ici</h3>
-                <p className="text-sm text-muted-foreground mt-2 mb-6 max-w-xs">
-                  PDF, DOCX, XLSX ou Images supportés.
-                </p>
-                <input
-                  type="file"
-                  multiple
-                  onChange={handleFileSelect}
-                  className="hidden"
-                  id="file-upload"
-                  accept=".pdf,.docx,.xlsx,.png,.jpg,.jpeg"
-                />
-                <div className="inline-flex h-10 items-center justify-center rounded-md bg-secondary px-4 py-2 text-sm font-medium transition-colors hover:bg-secondary/80">
-                  Parcourir les fichiers
-                </div>
+                <p className="text-sm text-muted-foreground mt-2 mb-6 max-w-xs">PDF, DOCX, XLSX ou Images supportés.</p>
+                <input type="file" multiple onChange={handleFileSelect} className="hidden" id="file-upload" accept=".pdf,.docx,.xlsx,.png,.jpg,.jpeg" />
+                <div className="inline-flex h-10 items-center justify-center rounded-md bg-secondary px-4 py-2 text-sm font-medium transition-colors hover:bg-secondary/80">Parcourir les fichiers</div>
               </label>
             </CardContent>
           </Card>
@@ -176,9 +147,7 @@ export default function Upload() {
                         <p className="text-xs text-muted-foreground">{formatFileSize(file.size)}</p>
                       </div>
                     </div>
-                    <Button variant="ghost" size="sm" onClick={() => removeFile(index)}>
-                      <X className="w-4 h-4" />
-                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => removeFile(index)}><X className="w-4 h-4" /></Button>
                   </div>
                 ))}
               </div>
@@ -188,29 +157,23 @@ export default function Upload() {
 
         <div className="space-y-6">
           <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Paramètres</CardTitle>
-            </CardHeader>
+            <CardHeader><CardTitle className="text-lg">Paramètres</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="description">Description</Label>
-                <Textarea
-                  id="description"
-                  placeholder="Note optionnelle..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  rows={3}
-                />
+                <Label htmlFor="category">Catégorie</Label>
+                <Select value={categoryId} onValueChange={setCategoryId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Sélectionnez une catégorie" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories.map(cat => <SelectItem key={cat.id} value={cat.id}>{cat.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="tags">Tags</Label>
-                <Input
-                  id="tags"
-                  placeholder="Facture, RH..."
-                  value={tags}
-                  onChange={(e) => setTags(e.target.value)}
-                />
+                <Input id="tags" placeholder="Facture, RH..." value={tags} onChange={(e) => setTags(e.target.value)} />
               </div>
 
               {isAdmin && (
@@ -219,15 +182,11 @@ export default function Upload() {
                   <RadioGroup value={visibility} onValueChange={(v: any) => setVisibility(v)}>
                     <div className={cn("flex items-center space-x-2 p-2 rounded-md border", visibility === 'private' && "bg-primary/5 border-primary")}>
                       <RadioGroupItem value="private" id="v-private" />
-                      <Label htmlFor="v-private" className="flex items-center gap-2 font-normal cursor-pointer">
-                        <Lock className="w-4 h-4 text-primary" /> Privé
-                      </Label>
+                      <Label htmlFor="v-private" className="flex items-center gap-2 font-normal cursor-pointer"><Lock className="w-4 h-4 text-primary" /> Privé</Label>
                     </div>
                     <div className={cn("flex items-center space-x-2 p-2 rounded-md border", visibility === 'public' && "bg-primary/5 border-primary")}>
                       <RadioGroupItem value="public" id="v-public" />
-                      <Label htmlFor="v-public" className="flex items-center gap-2 font-normal cursor-pointer">
-                        <Globe className="w-4 h-4 text-primary" /> Public (Compagnie)
-                      </Label>
+                      <Label htmlFor="v-public" className="flex items-center gap-2 font-normal cursor-pointer"><Globe className="w-4 h-4 text-primary" /> Public (Compagnie)</Label>
                     </div>
                   </RadioGroup>
                 </div>

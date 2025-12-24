@@ -1,6 +1,7 @@
 import {
   LayoutDashboard,
   FileText,
+  Tags,
   Upload,
   Search,
   Users,
@@ -9,7 +10,8 @@ import {
   FileStack,
   ChevronLeft,
   ChevronRight,
-  Plus
+  Plus,
+  Trash2 // ✅ Import de l'icône Corbeille
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -20,6 +22,8 @@ import { useNavigate, NavLink } from "react-router-dom";
 const navItems = [
   { title: "Dashboard", icon: LayoutDashboard, url: "/" },
   { title: "Documents", icon: FileText, url: "/documents" },
+  { title: "Catégories", icon: Tags, url: "/categories" },
+  { title: "Corbeille", icon: Trash2, url: "/trash" }, // ✅ Ajout de la Corbeille
   { title: "Upload", icon: Upload, url: "/upload" },
   { title: "Recherche", icon: Search, url: "/search" },
   { title: "Utilisateurs", icon: Users, url: "/users" },
@@ -68,7 +72,7 @@ export function Sidebar() {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 p-3 space-y-1">
+      <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
         {navItems.map((item) => (
           <NavLink
             key={item.url}
@@ -81,24 +85,26 @@ export function Sidebar() {
               )
             }
           >
-            <item.icon className="w-5 h-5 flex-shrink-0" />
+            <item.icon className={cn("w-5 h-5 flex-shrink-0", item.url === "/trash" && "text-orange-500/80")} />
             {!collapsed && <span>{item.title}</span>}
           </NavLink>
         ))}
 
         {/* Bouton Add Company visible seulement si super_admin */}
         {userRole === "super_admin" && (
-          <Button
-            variant="outline"
-            className={cn(
-              "w-full mt-2 gap-2 flex items-center justify-center",
-              collapsed && "px-0"
-            )}
-            onClick={() => navigate("/add-company")}
-          >
-            <Plus className="w-4 h-4" />
-            {!collapsed && "Ajouter une entreprise"}
-          </Button>
+          <div className="pt-4 mt-4 border-t">
+            <Button
+              variant="outline"
+              className={cn(
+                "w-full gap-2 flex items-center justify-center",
+                collapsed && "px-0 border-none"
+              )}
+              onClick={() => navigate("/add-company")}
+            >
+              <Plus className="w-4 h-4" />
+              {!collapsed && "Ajouter une entreprise"}
+            </Button>
+          </div>
         )}
       </nav>
     </aside>
