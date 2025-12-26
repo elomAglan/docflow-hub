@@ -2,12 +2,33 @@ import axios from "axios";
 
 // Crée une instance Axios
 const api = axios.create({
-  baseURL: "http://localhost:3000", 
+  baseURL: "http://localhost:3000",
   headers: {
     "Content-Type": "application/json",
   },
-  withCredentials: true, 
 });
+
+// Interceptor pour ajouter automatiquement le token JWT
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem("token");
+  if (token && config.headers) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// Interceptor pour gérer les erreurs globales
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      // Redirection ou message pour login
+      console.error("401 Unauthorized - Token manquant ou expiré");
+      // Exemple : window.location.href = "/login";
+    }
+    return Promise.reject(error);
+  }
+);
 
 export const CategoryService = {
   // Récupère toutes les catégories, option search
@@ -23,13 +44,11 @@ export const CategoryService = {
   },
 
   // Crée une nouvelle catégorie
-  // AJOUT : color est maintenant accepté
   create: (data: { name: string; description?: string; color?: string }) => {
     return api.post("/categories", data);
   },
 
   // Met à jour une catégorie
-  // AJOUT : color est maintenant accepté en option
   update: (id: string, data: { name?: string; description?: string; color?: string }) => {
     return api.patch(`/categories/${id}`, data);
   },
