@@ -4,8 +4,15 @@ export interface UploadDocumentPayload {
   files: File[];
   description?: string;
   tags?: string; // Chaîne séparée par des virgules
-  categoryId: string; 
+  categoryId: string;
   visibility?: 'private' | 'public';
+}
+
+export interface UpdateDocumentPayload {
+  description?: string;
+  tags?: string;
+  visibility?: 'private' | 'public';
+  categoryId?: string;
 }
 
 export interface Document {
@@ -19,12 +26,18 @@ export interface Document {
   visibility?: 'private' | 'public';
   createdAt: string;
   updatedAt?: string;
-  deletedAt?: string; // 🔹 Ajouté pour identifier les documents en corbeille
+  deletedAt?: string;
   size?: number;
   originalName?: string;
   mime?: string;
-  url?: string; 
-  previewUrl?: string; 
+  url?: string;
+  previewUrl?: string;
+}
+
+
+export interface Category {
+  id: string;
+  name: string;
 }
 
 const API_BASE_URL = 'http://localhost:3000';
@@ -36,15 +49,15 @@ const getAuthToken = (): string | null => {
 const getAuthHeaders = (isFormData: boolean = false): HeadersInit => {
   const token = getAuthToken();
   const headers: Record<string, string> = {};
-  
+
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
-  
+
   if (!isFormData) {
     headers['Content-Type'] = 'application/json';
   }
-  
+
   return headers;
 };
 
@@ -58,7 +71,7 @@ export const documentService = {
     const formData = new FormData();
     payload.files.forEach(file => formData.append('files', file));
     formData.append('categoryId', payload.categoryId);
-    
+
     if (payload.description) formData.append('description', payload.description);
     if (payload.tags) formData.append('tags', payload.tags);
     if (payload.visibility) formData.append('visibility', payload.visibility);
@@ -85,12 +98,12 @@ export const documentService = {
     const docs = await res.json();
     return docs.map((doc: Document) => ({
       ...doc,
-      url: doc.url?.startsWith('http') ? doc.url : `${API_BASE_URL}${doc.url}`
+      url: doc.url?.startsWith('http') ? doc.url : `${API_BASE_URL}${doc.url}`,
     }));
   },
 
   /**
-   * 🔹 Récupérer les documents de la CORBEILLE
+   * 🔹 Récupérer les documents de la corbeille
    */
   findTrash: async (): Promise<Document[]> => {
     const res = await fetch(`${API_BASE_URL}/documents/trash`, {
@@ -101,7 +114,7 @@ export const documentService = {
     const docs = await res.json();
     return docs.map((doc: Document) => ({
       ...doc,
-      url: doc.url?.startsWith('http') ? doc.url : `${API_BASE_URL}${doc.url}`
+      url: doc.url?.startsWith('http') ? doc.url : `${API_BASE_URL}${doc.url}`,
     }));
   },
 
@@ -158,5 +171,29 @@ export const documentService = {
       headers: getAuthHeaders(),
     });
     if (!res.ok) throw new Error('Impossible de supprimer définitivement');
+  },
+
+  /**
+   * 🔹 Mettre à jour un document (description, tags, visibilité, catégorie)
+   */
+  update: async (id: string, payload: UpdateDocumentPayload): Promise<Document> => {
+    const res = await fetch(`${API_BASE_URL}/documents/${id}`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Impossible de mettre à jour le document');
+    return await res.json();
+  },
+
+  /**
+   * 🔹 Récupérer toutes les catégories de l'entreprise
+   */
+  getCategories: async (): Promise<Category[]> => {
+    const res = await fetch(`${API_BASE_URL}/categories`, {
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Impossible de récupérer les catégories');
+    return await res.json();
   },
 };
