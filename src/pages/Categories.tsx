@@ -9,29 +9,32 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogT
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { CategoryService } from "@/services/category.service";
-import { cn } from "@/lib/utils"; // Assure-toi d'avoir cet utilitaire shadcn
+import { cn } from "@/lib/utils";
+import { authService } from "@/services/authService";
 
-// Liste de couleurs Tailwind disponibles
+// 🎨 Couleurs prédéfinies
 const PRESET_COLORS = [
-  "bg-slate-500", "bg-red-500", "bg-orange-500", "bg-amber-500", 
-  "bg-emerald-500", "bg-blue-500", "bg-indigo-500", "bg-purple-500", 
+  "bg-slate-500", "bg-red-500", "bg-orange-500", "bg-amber-500",
+  "bg-emerald-500", "bg-blue-500", "bg-indigo-500", "bg-purple-500",
   "bg-pink-500", "bg-rose-500", "bg-cyan-500"
 ];
 
 const Categories = () => {
   const navigate = useNavigate();
 
+  const role = authService.getRole();
+  const isAdmin = role === "admin" || role === "super_admin";
+
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [isAddOpen, setIsAddOpen] = useState(false);
-  
-  // État pour la nouvelle catégorie avec une couleur par défaut
-  const [newCat, setNewCat] = useState({ 
-    name: "", 
-    description: "", 
-    color: "bg-blue-500" 
+
+  const [newCat, setNewCat] = useState({
+    name: "",
+    description: "",
+    color: "bg-blue-500"
   });
 
   const [editCat, setEditCat] = useState<any | null>(null);
@@ -42,7 +45,7 @@ const Categories = () => {
       setLoading(true);
       const res = await CategoryService.getAll();
       setCategories(res.data as any[]);
-    } catch (error) {
+    } catch {
       toast.error("Erreur lors du chargement des catégories");
     } finally {
       setLoading(false);
@@ -65,7 +68,7 @@ const Categories = () => {
       toast.success("Catégorie ajoutée");
       setNewCat({ name: "", description: "", color: "bg-blue-500" });
       setIsAddOpen(false);
-    } catch (error) {
+    } catch {
       toast.error("Erreur lors de l'ajout");
     }
   };
@@ -73,13 +76,13 @@ const Categories = () => {
   const handleDelete = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     if (!confirm("Voulez-vous vraiment supprimer cette catégorie ?")) return;
+
     try {
       await CategoryService.delete(id);
       setCategories(categories.filter(c => c.id !== id));
       toast.success("Catégorie supprimée");
     } catch (error: any) {
-      const serverMessage = error.response?.data?.message;
-      toast.error(serverMessage || "Erreur lors de la suppression");
+      toast.error(error.response?.data?.message || "Erreur lors de la suppression");
     }
   };
 
@@ -93,7 +96,6 @@ const Categories = () => {
     c.name?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  // Composant interne pour le sélecteur de couleurs
   const ColorPicker = ({ selectedColor, onSelect }: { selectedColor: string, onSelect: (color: string) => void }) => (
     <div className="flex flex-wrap gap-2 mt-2">
       {PRESET_COLORS.map((color) => (
@@ -118,55 +120,59 @@ const Categories = () => {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Catégories</h1>
-          <p className="text-muted-foreground">Cliquez sur une catégorie pour voir ses documents.</p>
+          <p className="text-muted-foreground">
+            Cliquez sur une catégorie pour voir ses documents.
+          </p>
         </div>
 
-        <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-          <DialogTrigger asChild>
-            <Button className="gap-2">
-              <Plus className="w-4 h-4" /> Nouvelle catégorie
-            </Button>
-          </DialogTrigger>
+        {isAdmin && (
+          <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+            <DialogTrigger asChild>
+              <Button className="gap-2">
+                <Plus className="w-4 h-4" /> Nouvelle catégorie
+              </Button>
+            </DialogTrigger>
 
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Créer une nouvelle catégorie</DialogTitle>
-            </DialogHeader>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Créer une nouvelle catégorie</DialogTitle>
+              </DialogHeader>
 
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Nom</label>
-                <Input
-                  placeholder="Ex: Marketing, Technique..."
-                  value={newCat.name}
-                  onChange={(e) => setNewCat({ ...newCat, name: e.target.value })}
-                />
+              <div className="space-y-4 py-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Nom</label>
+                  <Input
+                    value={newCat.name}
+                    onChange={(e) => setNewCat({ ...newCat, name: e.target.value })}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Couleur distinctive</label>
+                  <ColorPicker
+                    selectedColor={newCat.color}
+                    onSelect={(color) => setNewCat({ ...newCat, color })}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Description</label>
+                  <Input
+                    value={newCat.description}
+                    onChange={(e) => setNewCat({ ...newCat, description: e.target.value })}
+                  />
+                </div>
               </div>
 
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Couleur distinctive</label>
-                <ColorPicker 
-                  selectedColor={newCat.color} 
-                  onSelect={(color) => setNewCat({ ...newCat, color })} 
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Description</label>
-                <Input
-                  placeholder="Description optionnelle"
-                  value={newCat.description}
-                  onChange={(e) => setNewCat({ ...newCat, description: e.target.value })}
-                />
-              </div>
-            </div>
-
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setIsAddOpen(false)}>Annuler</Button>
-              <Button onClick={handleAddCategory}>Enregistrer</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setIsAddOpen(false)}>
+                  Annuler
+                </Button>
+                <Button onClick={handleAddCategory}>Enregistrer</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
       </div>
 
       <div className="relative max-w-sm">
@@ -181,15 +187,27 @@ const Categories = () => {
 
       <div className="rounded-md border bg-card">
         {loading ? (
-          <div className="p-6 text-center text-muted-foreground">Chargement des catégories...</div>
+          <div className="p-6 text-center text-muted-foreground">
+            Chargement des catégories...
+          </div>
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Nom</TableHead>
                 <TableHead>Description</TableHead>
-                <TableHead className="text-center">Nombre de documents</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+
+                {isAdmin && (
+                  <TableHead className="text-center">
+                    Nombre de documents
+                  </TableHead>
+                )}
+
+                {isAdmin && (
+                  <TableHead className="text-right">
+                    Actions
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
 
@@ -202,98 +220,55 @@ const Categories = () => {
                 >
                   <TableCell className="font-medium">
                     <div className="flex items-center gap-3">
-                      {/* C'est ici que la couleur dynamique s'affiche */}
                       <div className={cn("w-3 h-3 rounded-full shadow-sm", cat.color || "bg-slate-500")} />
                       {cat.name}
                     </div>
                   </TableCell>
 
-                  <TableCell className="text-muted-foreground">{cat.description || "—"}</TableCell>
-
-                  <TableCell className="text-center">
-                    <Badge variant="secondary">{cat.count || 0} docs</Badge>
+                  <TableCell className="text-muted-foreground">
+                    {cat.description || "—"}
                   </TableCell>
 
-                  <TableCell className="text-right">
-                    <div className="flex justify-end items-center gap-2">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                          <Button variant="ghost" size="icon">
-                            <MoreVertical className="w-4 h-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
+                  {isAdmin && (
+                    <TableCell className="text-center">
+                      <Badge variant="secondary">{cat.count || 0} docs</Badge>
+                    </TableCell>
+                  )}
 
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem className="gap-2" onClick={(e) => handleEditClick(e, cat)}>
-                            <Edit2 className="w-4 h-4" /> Modifier
-                          </DropdownMenuItem>
-                          <DropdownMenuItem className="gap-2 text-destructive focus:text-destructive" onClick={(e) => handleDelete(e, cat.id)}>
-                            <Trash2 className="w-4 h-4" /> Supprimer
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                      <ChevronRight className="w-4 h-4 text-muted-foreground" />
-                    </div>
-                  </TableCell>
+                  {isAdmin && (
+                    <TableCell className="text-right">
+                      <div className="flex justify-end items-center gap-2">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                            <Button variant="ghost" size="icon">
+                              <MoreVertical className="w-4 h-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem className="gap-2" onClick={(e) => handleEditClick(e, cat)}>
+                              <Edit2 className="w-4 h-4" /> Modifier
+                            </DropdownMenuItem>
+
+                            <DropdownMenuItem
+                              className="gap-2 text-destructive focus:text-destructive"
+                              onClick={(e) => handleDelete(e, cat.id)}
+                            >
+                              <Trash2 className="w-4 h-4" /> Supprimer
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+
+                        <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                      </div>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         )}
       </div>
-
-      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Modifier la catégorie</DialogTitle>
-          </DialogHeader>
-
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Nom</label>
-              <Input
-                value={editCat?.name || ""}
-                onChange={(e) => setEditCat({ ...editCat, name: e.target.value })}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Couleur distinctive</label>
-              <ColorPicker 
-                selectedColor={editCat?.color || "bg-slate-500"} 
-                onSelect={(color) => setEditCat({ ...editCat, color })} 
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Description</label>
-              <Input
-                value={editCat?.description || ""}
-                onChange={(e) => setEditCat({ ...editCat, description: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditOpen(false)}>Annuler</Button>
-            <Button onClick={async () => {
-              if (!editCat) return;
-              try {
-                const res = await CategoryService.update(editCat.id, {
-                  name: editCat.name,
-                  description: editCat.description,
-                  color: editCat.color // On envoie la couleur au backend
-                });
-                setCategories(categories.map(c => c.id === editCat.id ? res.data : c));
-                toast.success("Catégorie modifiée");
-                setIsEditOpen(false);
-              } catch {
-                toast.error("Erreur lors de la modification");
-              }
-            }}>Enregistrer</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 };

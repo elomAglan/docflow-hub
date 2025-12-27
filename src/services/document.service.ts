@@ -6,6 +6,7 @@ export interface UploadDocumentPayload {
   tags?: string; // Chaîne séparée par des virgules
   categoryId: string;
   visibility?: 'private' | 'public';
+  replace?: boolean; // Option pour remplacer un document existant
 }
 
 export interface UpdateDocumentPayload {
@@ -34,7 +35,6 @@ export interface Document {
   previewUrl?: string;
 }
 
-
 export interface Category {
   id: string;
   name: string;
@@ -50,13 +50,9 @@ const getAuthHeaders = (isFormData: boolean = false): HeadersInit => {
   const token = getAuthToken();
   const headers: Record<string, string> = {};
 
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
+  if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  if (!isFormData) {
-    headers['Content-Type'] = 'application/json';
-  }
+  if (!isFormData) headers['Content-Type'] = 'application/json';
 
   return headers;
 };
@@ -67,22 +63,27 @@ export const documentService = {
    */
   upload: async (payload: UploadDocumentPayload) => {
     if (!payload.categoryId) throw new Error('La catégorie est obligatoire');
+    if (!payload.files || payload.files.length === 0) throw new Error('Aucun fichier sélectionné');
 
     const formData = new FormData();
     payload.files.forEach(file => formData.append('files', file));
     formData.append('categoryId', payload.categoryId);
-
     if (payload.description) formData.append('description', payload.description);
     if (payload.tags) formData.append('tags', payload.tags);
     if (payload.visibility) formData.append('visibility', payload.visibility);
+    if (payload.replace) formData.append('replace', String(payload.replace));
 
     const res = await fetch(`${API_BASE_URL}/documents/upload`, {
       method: 'POST',
-      headers: getAuthHeaders(true),
+      headers: getAuthHeaders(true), // ne pas définir Content-Type pour FormData
       body: formData,
     });
 
-    if (!res.ok) throw new Error("Erreur lors de l'upload");
+    if (!res.ok) {
+      const err = await res.json().catch(() => null);
+      throw new Error(err?.message || "Erreur lors de l'upload");
+    }
+
     return await res.json();
   },
 
@@ -90,31 +91,27 @@ export const documentService = {
    * Récupérer tous les documents actifs
    */
   getAll: async (): Promise<Document[]> => {
-    const res = await fetch(`${API_BASE_URL}/documents`, {
-      headers: getAuthHeaders(),
-    });
-
+    const res = await fetch(`${API_BASE_URL}/documents`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Impossible de récupérer les documents');
-    const docs = await res.json();
-    return docs.map((doc: Document) => ({
+    const docs: Document[] = await res.json();
+    return docs.map(doc => ({
       ...doc,
       url: doc.url?.startsWith('http') ? doc.url : `${API_BASE_URL}${doc.url}`,
+      previewUrl: doc.previewUrl?.startsWith('http') ? doc.previewUrl : doc.previewUrl ? `${API_BASE_URL}${doc.previewUrl}` : undefined,
     }));
   },
 
   /**
-   * 🔹 Récupérer les documents de la corbeille
+   * Récupérer les documents supprimés (corbeille)
    */
   findTrash: async (): Promise<Document[]> => {
-    const res = await fetch(`${API_BASE_URL}/documents/trash`, {
-      headers: getAuthHeaders(),
-    });
-
+    const res = await fetch(`${API_BASE_URL}/documents/trash`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Impossible de récupérer la corbeille');
-    const docs = await res.json();
-    return docs.map((doc: Document) => ({
+    const docs: Document[] = await res.json();
+    return docs.map(doc => ({
       ...doc,
       url: doc.url?.startsWith('http') ? doc.url : `${API_BASE_URL}${doc.url}`,
+      previewUrl: doc.previewUrl?.startsWith('http') ? doc.previewUrl : doc.previewUrl ? `${API_BASE_URL}${doc.previewUrl}` : undefined,
     }));
   },
 
@@ -122,9 +119,7 @@ export const documentService = {
    * Récupérer un document par ID
    */
   getById: async (id: string): Promise<Document> => {
-    const res = await fetch(`${API_BASE_URL}/documents/${id}`, {
-      headers: getAuthHeaders(),
-    });
+    const res = await fetch(`${API_BASE_URL}/documents/${id}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Document non trouvé');
     return await res.json();
   },
@@ -133,15 +128,13 @@ export const documentService = {
    * Télécharger le fichier binaire (Blob)
    */
   downloadFile: async (id: string): Promise<Blob> => {
-    const res = await fetch(`${API_BASE_URL}/documents/${id}/file`, {
-      headers: getAuthHeaders(),
-    });
+    const res = await fetch(`${API_BASE_URL}/documents/${id}/file`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Erreur de téléchargement');
     return await res.blob();
   },
 
   /**
-   * 🔹 Envoyer à la corbeille (Soft Delete)
+   * Envoyer à la corbeille (Soft Delete)
    */
   delete: async (id: string): Promise<void> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}`, {
@@ -152,7 +145,7 @@ export const documentService = {
   },
 
   /**
-   * 🔹 RESTAURER un document de la corbeille
+   * Restaurer un document de la corbeille
    */
   restore: async (id: string): Promise<void> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}/restore`, {
@@ -163,7 +156,7 @@ export const documentService = {
   },
 
   /**
-   * 🔹 Suppression DÉFINITIVE
+   * Suppression DÉFINITIVE
    */
   permanentDelete: async (id: string): Promise<void> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}/permanent`, {
@@ -174,7 +167,7 @@ export const documentService = {
   },
 
   /**
-   * 🔹 Mettre à jour un document (description, tags, visibilité, catégorie)
+   * Mettre à jour un document (description, tags, visibilité, catégorie)
    */
   update: async (id: string, payload: UpdateDocumentPayload): Promise<Document> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}`, {
@@ -187,12 +180,10 @@ export const documentService = {
   },
 
   /**
-   * 🔹 Récupérer toutes les catégories de l'entreprise
+   * Récupérer toutes les catégories de l'entreprise
    */
   getCategories: async (): Promise<Category[]> => {
-    const res = await fetch(`${API_BASE_URL}/categories`, {
-      headers: getAuthHeaders(),
-    });
+    const res = await fetch(`${API_BASE_URL}/categories`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Impossible de récupérer les catégories');
     return await res.json();
   },

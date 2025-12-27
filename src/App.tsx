@@ -18,7 +18,6 @@ import DocumentDetail from "./pages/DocumentDetail";
 import Categories from "./pages/Categories";
 import CategoryDetail from "./pages/CategoryDetail";
 import Upload from "./pages/Upload";
-import Search from "./pages/Search";
 import Users from "./pages/Users";
 import Roles from "./pages/Roles";
 import Audit from "./pages/Audit";
@@ -81,7 +80,6 @@ const App = () => {
               <Route path="/categories/:id" element={<CategoryDetail />} />
               
               <Route path="/upload" element={<Upload />} />
-              <Route path="/search" element={<Search />} />
               <Route path="/users" element={<Users />} />
               <Route path="/roles" element={<Roles />} />
               <Route path="/audit" element={<Audit />} />

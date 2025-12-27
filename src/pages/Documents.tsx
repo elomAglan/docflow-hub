@@ -185,15 +185,16 @@ export default function Documents() {
     <div className="h-full flex flex-col space-y-3 overflow-hidden p-6">
       {/* Page Header - Bouton Uploader visible seulement pour les admins */}
       <div className="flex-shrink-0">
-        <PageHeader
-          title="Documents"
-          description="Gestion de vos fichiers"
-          actions={isAdmin && (
-            <Button onClick={() => navigate('/upload')} size="sm" className="gap-2">
-              <Upload className="w-4 h-4" /> Uploader
-            </Button>
-          )}
-        />
+<PageHeader
+  title="Documents"
+  description="Gestion de vos fichiers"
+  actions={
+    <Button onClick={() => navigate('/upload')} size="sm" className="gap-2">
+      <Upload className="w-4 h-4" /> Uploader
+    </Button>
+  }
+/>
+
       </div>
 
       {/* Barre de Filtres et Sélection */}

@@ -3,7 +3,6 @@ import {
   FileText,
   Tags,
   Upload,
-  Search,
   Users,
   Shield,
   Settings,
@@ -25,7 +24,6 @@ const navItems = [
   { title: "Catégories", icon: Tags, url: "/categories" },
   { title: "Corbeille", icon: Trash2, url: "/trash" }, // ✅ Ajout de la Corbeille
   { title: "Upload", icon: Upload, url: "/upload" },
-  { title: "Recherche", icon: Search, url: "/search" },
   { title: "Utilisateurs", icon: Users, url: "/users" },
   { title: "Rôles", icon: Shield, url: "/roles" },
   { title: "Audit", icon: FileStack, url: "/audit" },
