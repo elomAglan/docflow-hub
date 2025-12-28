@@ -81,33 +81,32 @@ export const authService = {
     }
   },
 
-  // 🔹 Récupérer le nom du rôle (ex: "ADMIN")
-  // On le garde en MAJUSCULE pour matcher exactement avec le backend
+  // 🔹 Récupérer le nom du rôle (toujours en MAJUSCULE pour cohérence)
   getRoleName: (): string | null => {
     const user = authService.getUser();
-    return user?.role?.name || null;
+    return user?.role?.name?.toUpperCase() || null;
   },
 
-  // 🔹 Helpers de rôles
+  // 🔹 Vérifications simplifiées de rôle
   isSuperAdmin: (): boolean => authService.getRoleName() === 'SUPER_ADMIN',
-  
+
   isAdmin: (): boolean => {
     const role = authService.getRoleName();
     return role === 'ADMIN' || role === 'SUPER_ADMIN';
   },
 
   // 🔹 Vérifier une permission spécifique
-  // Exemple: authService.hasPermission('manage_users')
   hasPermission: (permission: Permission): boolean => {
     const user = authService.getUser();
     if (!user || !user.role || !user.role.permissions) return false;
-    
-    // Le Super Admin a souvent toutes les permissions par défaut
-    if (user.role.name === 'SUPER_ADMIN') return true;
+
+    // Le Super Admin a toutes les permissions par défaut
+    if (user.role.name?.toUpperCase() === 'SUPER_ADMIN') return true;
 
     return user.role.permissions.includes(permission);
   },
 
+  // 🔹 Vérifier si connecté
   isLoggedIn: (): boolean => !!authService.getToken(),
 
   // 🔹 Helper pour les futurs appels API
@@ -117,5 +116,12 @@ export const authService = {
       "Content-Type": "application/json",
       "Authorization": `Bearer ${token}`
     };
+  },
+
+  // 🔹 Vérifier si l'utilisateur a un rôle parmi une liste
+  hasRole: (roles: string[]): boolean => {
+    const role = authService.getRoleName();
+    if (!role) return false;
+    return roles.map(r => r.toUpperCase()).includes(role);
   }
 };

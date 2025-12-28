@@ -22,22 +22,24 @@ const PRESET_COLORS = [
 const Categories = () => {
   const navigate = useNavigate();
 
-  // 🔹 CORRECTION ICI : Utilisation de getRoleName()
-  const roleName = authService.getRoleName(); 
-  const isAdmin = roleName === "admin" || roleName === "super_admin";
+  // 🔹 CORRECTION ROBUSTE : Gestion des majuscules/minuscules
+  const roleName = authService.getRoleName()?.toUpperCase() || ""; 
+  const isAdmin = roleName === "ADMIN" || roleName === "SUPER_ADMIN";
 
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [searchTerm, setSearchTerm] = useState("");
+  
+  // États pour la création
   const [isAddOpen, setIsAddOpen] = useState(false);
-
   const [newCat, setNewCat] = useState({
     name: "",
     description: "",
     color: "bg-blue-500"
   });
 
+  // États pour la modification
   const [editCat, setEditCat] = useState<any | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
 
@@ -57,6 +59,7 @@ const Categories = () => {
     fetchCategories();
   }, []);
 
+  // 🔹 AJOUTER
   const handleAddCategory = async () => {
     if (!newCat.name.trim()) {
       toast.error("Le nom est obligatoire");
@@ -65,15 +68,17 @@ const Categories = () => {
 
     try {
       const res = await CategoryService.create(newCat);
+      // On ajoute la nouvelle catégorie à la liste existante
       setCategories([res.data, ...categories]);
-      toast.success("Catégorie ajoutée");
+      toast.success("Catégorie ajoutée avec succès");
       setNewCat({ name: "", description: "", color: "bg-blue-500" });
       setIsAddOpen(false);
-    } catch {
-      toast.error("Erreur lors de l'ajout");
+    } catch (error: any) {
+      toast.error("Erreur lors de l'ajout (Vérifiez vos droits)");
     }
   };
 
+  // 🔹 SUPPRIMER
   const handleDelete = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     if (!confirm("Voulez-vous vraiment supprimer cette catégorie ?")) return;
@@ -83,14 +88,39 @@ const Categories = () => {
       setCategories(categories.filter(c => c.id !== id));
       toast.success("Catégorie supprimée");
     } catch (error: any) {
-      toast.error(error.response?.data?.message || "Erreur lors de la suppression");
+      // Gestion des erreurs (ex: impossible de supprimer si contient des documents)
+      const message = error.response?.data?.message || "Erreur lors de la suppression";
+      toast.error(message);
     }
   };
 
+  // 🔹 OUVRIR MODAL MODIF
   const handleEditClick = (e: React.MouseEvent, cat: any) => {
     e.stopPropagation();
-    setEditCat(cat);
+    setEditCat({ ...cat }); // On clone l'objet pour éviter de modifier la liste directement
     setIsEditOpen(true);
+  };
+
+  // 🔹 SAUVEGARDER MODIF
+  const handleUpdateCategory = async () => {
+    if (!editCat || !editCat.name.trim()) return;
+
+    try {
+      const res = await CategoryService.update(editCat.id, {
+        name: editCat.name,
+        description: editCat.description,
+        color: editCat.color
+      });
+      
+      // Mise à jour locale de la liste
+      setCategories(categories.map(c => c.id === editCat.id ? res.data : c));
+      
+      toast.success("Catégorie mise à jour");
+      setIsEditOpen(false);
+      setEditCat(null);
+    } catch {
+      toast.error("Erreur lors de la mise à jour");
+    }
   };
 
   const filtered = categories.filter(c =>
@@ -126,6 +156,7 @@ const Categories = () => {
           </p>
         </div>
 
+        {/* BOUTON AJOUTER (Visible uniquement pour Admin) */}
         {isAdmin && (
           <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
             <DialogTrigger asChild>
@@ -145,6 +176,7 @@ const Categories = () => {
                   <Input
                     value={newCat.name}
                     onChange={(e) => setNewCat({ ...newCat, name: e.target.value })}
+                    placeholder="Ex: Factures, Contrats..."
                   />
                 </div>
 
@@ -161,6 +193,7 @@ const Categories = () => {
                   <Input
                     value={newCat.description}
                     onChange={(e) => setNewCat({ ...newCat, description: e.target.value })}
+                    placeholder="Courte description..."
                   />
                 </div>
               </div>
@@ -197,16 +230,8 @@ const Categories = () => {
               <TableRow>
                 <TableHead>Nom</TableHead>
                 <TableHead>Description</TableHead>
-
-                <TableHead className="text-center">
-                  Nombre de documents
-                </TableHead>
-
-                {isAdmin && (
-                  <TableHead className="text-right">
-                    Actions
-                  </TableHead>
-                )}
+                <TableHead className="text-center">Documents</TableHead>
+                {isAdmin && <TableHead className="text-right">Actions</TableHead>}
               </TableRow>
             </TableHeader>
 
@@ -229,7 +254,7 @@ const Categories = () => {
                   </TableCell>
 
                   <TableCell className="text-center">
-                    <Badge variant="secondary">{cat.count || 0} docs</Badge>
+                    <Badge variant="secondary">{cat.count || 0}</Badge>
                   </TableCell>
 
                   {isAdmin && (
@@ -266,6 +291,52 @@ const Categories = () => {
           </Table>
         )}
       </div>
+
+      {/* 🔹 MODAL DE MODIFICATION (Qui manquait dans votre code original) */}
+      {isAdmin && (
+        <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Modifier la catégorie</DialogTitle>
+            </DialogHeader>
+
+            {editCat && (
+              <div className="space-y-4 py-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Nom</label>
+                  <Input
+                    value={editCat.name}
+                    onChange={(e) => setEditCat({ ...editCat, name: e.target.value })}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Couleur distinctive</label>
+                  <ColorPicker
+                    selectedColor={editCat.color}
+                    onSelect={(color) => setEditCat({ ...editCat, color })}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Description</label>
+                  <Input
+                    value={editCat.description}
+                    onChange={(e) => setEditCat({ ...editCat, description: e.target.value })}
+                  />
+                </div>
+              </div>
+            )}
+
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsEditOpen(false)}>
+                Annuler
+              </Button>
+              <Button onClick={handleUpdateCategory}>Mettre à jour</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 };

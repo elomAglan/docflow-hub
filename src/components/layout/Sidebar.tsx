@@ -11,7 +11,7 @@ import {
   ChevronRight,
   Plus,
   Trash2,
-  Lock // ✅ Import de l'icône Lock pour l'espace privé
+  Lock // ✅ Icone pour l'espace privé
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -22,9 +22,9 @@ import { useNavigate, NavLink } from "react-router-dom";
 const navItems = [
   { title: "Dashboard", icon: LayoutDashboard, url: "/" },
   { title: "Documents", icon: FileText, url: "/documents" },
-  { title: "Espace privé", icon: Lock, url: "/private-space" }, // ✅ Ajout de l'Espace privé
+  { title: "Espace privé", icon: Lock, url: "/private-space" }, // ✅ Espace privé
   { title: "Catégories", icon: Tags, url: "/categories" },
-  { title: "Corbeille", icon: Trash2, url: "/trash" }, 
+  { title: "Corbeille", icon: Trash2, url: "/trash" },
   { title: "Upload", icon: Upload, url: "/upload" },
   { title: "Utilisateurs", icon: Users, url: "/users" },
   { title: "Rôles", icon: Shield, url: "/roles" },
@@ -36,8 +36,15 @@ export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const navigate = useNavigate();
 
-  // lecture du rôle dans le localStorage
-  const userRole = localStorage.getItem("role"); // "super_admin" | "admin" | "user"
+  // Lecture du rôle depuis le localStorage
+  const userRole = (() => {
+    try {
+      const user = JSON.parse(localStorage.getItem("user") || "{}");
+      return user?.role?.name?.toLowerCase() || null;
+    } catch {
+      return null;
+    }
+  })();
 
   return (
     <aside
@@ -85,12 +92,12 @@ export function Sidebar() {
               )
             }
           >
-            <item.icon 
+            <item.icon
               className={cn(
-                "w-5 h-5 flex-shrink-0", 
+                "w-5 h-5 flex-shrink-0",
                 item.url === "/trash" && "text-orange-500/80",
-                item.url === "/private-space" && "text-blue-500/80" // ✅ Optionnel : petite couleur bleue pour l'espace privé
-              )} 
+                item.url === "/private-space" && "text-blue-500/80"
+              )}
             />
             {!collapsed && <span>{item.title}</span>}
           </NavLink>

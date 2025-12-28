@@ -34,9 +34,9 @@ export default function Documents() {
   const [newCategory, setNewCategory] = useState('');
   const [newVisibility, setNewVisibility] = useState<'private' | 'public'>('private');
 
-  // 🔹 CORRECTION : Utilisation de getRoleName()
-  const roleName = authService.getRoleName();
-  const isAdmin = roleName === 'admin' || roleName === 'super_admin';
+  // ✅ CORRECTION : Utilisation directe de la méthode centralisée
+  // Cela gère automatiquement 'ADMIN', 'SUPER_ADMIN' et les différences de casse
+  const isAdmin = authService.isAdmin();
 
   // --- Récupération documents
   const fetchDocuments = async () => {
@@ -103,7 +103,12 @@ export default function Documents() {
   };
 
   const handleDelete = async (ids: string[]) => {
-    if (!isAdmin) return; 
+    // Protection supplémentaire côté fonction
+    if (!isAdmin) {
+      toast.error("Vous n'avez pas les droits pour supprimer.");
+      return; 
+    }
+
     if (!confirm(`Supprimer ${ids.length} document(s) ?`)) return;
     try {
       await Promise.all(ids.map(id => documentService.delete(id)));
@@ -166,7 +171,7 @@ export default function Documents() {
         <DropdownMenuItem onClick={() => handleView(doc)}><Eye className="mr-2 h-4 w-4" /> Voir</DropdownMenuItem>
         <DropdownMenuItem onClick={() => handleDownload([doc])}><Download className="mr-2 h-4 w-4" /> Télécharger</DropdownMenuItem>
 
-        {/* 🔹 Modifier et Supprimer seulement si ADMIN ou SUPER_ADMIN */}
+        {/* 🔹 Modifier et Supprimer seulement si ADMIN */}
         {isAdmin && (
           <>
             <DropdownMenuItem onClick={() => openEdit(doc)}>

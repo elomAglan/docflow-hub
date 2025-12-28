@@ -7,30 +7,32 @@ import {
   RefreshCw, AlertCircle, Search, 
   Mail, AlertTriangle, HelpCircle
 } from "lucide-react"; 
-import { usersService, User } from "@/services/users.service"; // Importez le type User
-import { rolesService } from "../services/roles.service"; // Importez votre service de rôles
-import { Role } from "../services/roles.service"; // Importez le type Role
+import { usersService, User } from "@/services/users.service"; 
+import { rolesService, Role } from "@/services/roles.service"; // Assurez-vous que le chemin est bon
 import { authService } from "@/services/authService";
 import { motion, AnimatePresence } from "framer-motion";
-
-type ToastType = "success" | "error" | "warning";
-interface Toast { id: number; type: ToastType; message: string; }
+import { toast } from "sonner"; // J'utilise sonner comme dans votre fichier Documents pour la cohérence
 
 export default function Users() {
   const [users, setUsers] = useState<User[]>([]);
-  const [roles, setRoles] = useState<Role[]>([]); // 🔹 État pour stocker les rôles de la DB
+  const [roles, setRoles] = useState<Role[]>([]); 
   const [loading, setLoading] = useState(true);
-  const [toasts, setToasts] = useState<Toast[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
 
-  // 🔹 Vérification des permissions
-  const currentRoleName = authService.getRoleName()?.toUpperCase(); 
-  const isAtLeastAdmin = currentRoleName === 'ADMIN' || currentRoleName === 'SUPER_ADMIN';
+  // 🔹 CORRECTION ROBUSTE : Vérification des droits (Admin OU Super Admin)
+  // On récupère le rôle, on le met en majuscule pour éviter les erreurs de casse
+  const currentRole = authService.getRoleName()?.toUpperCase() || "";
+  const isAtLeastAdmin = currentRole === 'ADMIN' || currentRole === 'SUPER_ADMIN';
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // État pour le formulaire
+  const [form, setForm] = useState({ name: "", email: "", password: "", roleId: 0 });
+  const [showPassword, setShowPassword] = useState(false);
+
+  // État pour la modale de confirmation
   const [confirmConfig, setConfirmConfig] = useState<{
     isOpen: boolean;
     title: string;
@@ -39,25 +41,14 @@ export default function Users() {
     onConfirm: () => void;
   }>({ isOpen: false, title: "", message: "", type: 'primary', onConfirm: () => {} });
 
-  // 🔹 Le formulaire utilise désormais roleId
-  const [form, setForm] = useState({ name: "", email: "", password: "", roleId: 0 });
-  const [showPassword, setShowPassword] = useState(false);
-
-  const addToast = (type: ToastType, message: string) => {
-    const id = Date.now();
-    setToasts((prev) => [...prev, { id, type, message }]);
-    setTimeout(() => removeToast(id), 4000);
-  };
-  const removeToast = (id: number) => setToasts((prev) => prev.filter((t) => t.id !== id));
-
-  // 🔹 Charger les utilisateurs ET les rôles disponibles
+  // 🔹 Charger les données
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const currentUser = authService.getUser();
       const companyId = currentUser?.company?.id;
       
-      // On lance les deux requêtes en parallèle
+      // Récupération parallèle des utilisateurs et des rôles
       const [fetchedUsers, fetchedRoles] = await Promise.all([
         companyId ? usersService.getUsersByCompany(companyId) : Promise.resolve([]),
         rolesService.getAllRoles()
@@ -65,13 +56,8 @@ export default function Users() {
 
       setUsers(fetchedUsers);
       setRoles(fetchedRoles);
-      
-      // Initialiser le roleId par défaut (ex: le rôle "USER")
-      const defaultRole = fetchedRoles.find(r => r.name === 'USER');
-      if (defaultRole) setForm(prev => ({ ...prev, roleId: Number(defaultRole.id) }));
-
     } catch (err: any) {
-      addToast("error", "Erreur de chargement des données.");
+      toast.error("Erreur de chargement des données.");
     } finally {
       setLoading(false);
     }
@@ -79,9 +65,39 @@ export default function Users() {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
+  // 🔹 Gestion de l'ouverture du modal (Ajout / Edition)
+  const openModal = (user?: User) => {
+    if (user) {
+        // Mode Édition
+        setEditingUserId(user.id);
+        setForm({
+            name: user.name,
+            email: user.email,
+            password: "", // On ne remplit pas le mot de passe à l'édition
+            roleId: user.role ? Number(user.role.id) : 0
+        });
+    } else {
+        // Mode Création
+        const defaultRole = roles.find(r => r.name === 'USER');
+        setEditingUserId(null);
+        setForm({
+            name: "",
+            email: "",
+            password: "",
+            roleId: defaultRole ? Number(defaultRole.id) : 0
+        });
+    }
+    setIsModalOpen(true);
+  };
+
+  // 🔹 Pré-validation avant sauvegarde
   const triggerSaveConfirm = () => {
-    if (!form.name.trim() || !form.email.trim()) return addToast("error", "Nom et email requis.");
-    if (!editingUserId && !form.password) return addToast("error", "Mot de passe requis à la création.");
+    if (!form.name.trim() || !form.email.trim()) {
+        return toast.error("Nom et email requis.");
+    }
+    if (!editingUserId && !form.password) {
+        return toast.error("Mot de passe requis pour un nouvel utilisateur.");
+    }
     
     setConfirmConfig({
       isOpen: true,
@@ -92,25 +108,24 @@ export default function Users() {
     });
   };
 
-  // À ajouter dans src/pages/Users.tsx (vers la ligne 95 environ)
+  // 🔹 Pré-validation avant suppression
+  const triggerDeleteConfirm = (user: User) => {
+    setConfirmConfig({
+      isOpen: true,
+      title: "Supprimer l'utilisateur",
+      message: `Êtes-vous sûr de vouloir supprimer ${user.name} ?`,
+      type: 'danger',
+      onConfirm: () => executeDelete(user.id)
+    });
+  };
 
-const triggerDeleteConfirm = (user: User) => {
-  setConfirmConfig({
-    isOpen: true,
-    title: "Supprimer l'utilisateur",
-    message: `Êtes-vous sûr de vouloir supprimer définitivement ${user.name} ? Cette action est irréversible.`,
-    type: 'danger',
-    onConfirm: () => executeDelete(user.id)
-  });
-};
-
+  // 🔹 Exécution de la sauvegarde (Create / Update)
   const executeSave = async () => {
     setSaving(true);
     setConfirmConfig(prev => ({ ...prev, isOpen: false }));
     try {
       const companyId = authService.getUser()?.company?.id;
       
-      // Préparation du payload pour le backend
       const payload: any = { 
         name: form.name,
         email: form.email,
@@ -122,28 +137,29 @@ const triggerDeleteConfirm = (user: User) => {
 
       if (editingUserId) {
         await usersService.updateUser(editingUserId, payload);
-        addToast("success", "Utilisateur mis à jour.");
+        toast.success("Utilisateur mis à jour avec succès.");
       } else {
         await usersService.createUser(payload);
-        addToast("success", "Utilisateur créé.");
+        toast.success("Utilisateur créé avec succès.");
       }
       setIsModalOpen(false);
       fetchData();
     } catch (err: any) {
-      addToast("error", err.message || "Erreur lors de l'enregistrement.");
+      toast.error(err.message || "Erreur lors de l'enregistrement.");
     } finally {
       setSaving(false);
     }
   };
 
+  // 🔹 Exécution de la suppression
   const executeDelete = async (id: string) => {
     setConfirmConfig(prev => ({ ...prev, isOpen: false }));
     try {
       await usersService.deleteUser(id);
-      addToast("success", "Utilisateur supprimé.");
+      toast.success("Utilisateur supprimé.");
       fetchData();
     } catch (err: any) {
-      addToast("error", "Erreur de suppression.");
+      toast.error("Erreur lors de la suppression.");
     }
   };
 
@@ -155,23 +171,6 @@ const triggerDeleteConfirm = (user: User) => {
   return (
     <div className="h-[calc(100vh-2rem)] flex flex-col p-4 overflow-hidden bg-slate-50/20">
       
-      {/* TOASTS (Gardé identique) */}
-      <div className="fixed top-4 right-4 z-[200] flex flex-col gap-2 w-80">
-        <AnimatePresence>
-          {toasts.map((t) => (
-            <motion.div key={t.id} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, scale: 0.9 }}
-              className={`p-4 rounded-lg shadow-xl border flex items-start gap-3 bg-white ${
-                t.type === "success" ? "border-emerald-500 text-emerald-800" : "border-rose-500 text-rose-800"
-              }`}
-            >
-              <AlertCircle className="w-5 h-5 shrink-0" />
-              <p className="text-sm font-medium flex-1">{t.message}</p>
-              <button onClick={() => removeToast(t.id)}><X className="w-4 h-4" /></button>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
-
       {/* HEADER */}
       <div className="flex-none mb-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -186,13 +185,10 @@ const triggerDeleteConfirm = (user: User) => {
                 onChange={e => setSearchTerm(e.target.value)} 
               />
             </div>
+            
+            {/* 🔹 BOUTON AJOUTER : Visible pour Admin & Super Admin */}
             {isAtLeastAdmin && (
-              <Button onClick={() => { 
-                setEditingUserId(null); 
-                const defRole = roles.find(r => r.name === 'USER');
-                setForm({name:"", email:"", password:"", roleId: defRole ? Number(defRole.id) : 0}); 
-                setIsModalOpen(true); 
-              }} className="gap-2 font-bold shadow-sm">
+              <Button onClick={() => openModal()} className="gap-2 font-bold shadow-sm">
                 <UserPlus className="w-4 h-4" /> Ajouter
               </Button>
             )}
@@ -230,22 +226,15 @@ const triggerDeleteConfirm = (user: User) => {
                     {user.role?.name || 'USER'}
                   </span>
                   
+                  {/* 🔹 ACTIONS : Visible pour Admin & Super Admin */}
                   {isAtLeastAdmin && (
                     <div className="flex gap-1">
                       <Button variant="ghost" size="sm" className="h-8 w-8 p-0" 
-                        onClick={() => { 
-                          setEditingUserId(user.id); 
-                          setForm({
-                            name: user.name, 
-                            email: user.email, 
-                            password: "", 
-                            roleId: Number(user.role?.id)
-                          }); 
-                          setIsModalOpen(true); 
-                        }}>
+                        onClick={() => openModal(user)}>
                         <Edit className="w-3.5 h-3.5" />
                       </Button>
                       
+                      {/* Protection : On ne peut pas se supprimer soi-même, ni supprimer un Super Admin si on est juste Admin */}
                       {user.role?.name !== 'SUPER_ADMIN' && user.id !== authService.getUser()?.id && (
                         <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-rose-500 hover:bg-rose-50" 
                           onClick={() => triggerDeleteConfirm(user)}>
@@ -261,7 +250,7 @@ const triggerDeleteConfirm = (user: User) => {
         )}
       </div>
 
-      {/* MODAL ÉDITION */}
+      {/* MODAL ÉDITION / CRÉATION */}
       <AnimatePresence>
         {isModalOpen && (
           <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
@@ -288,9 +277,11 @@ const triggerDeleteConfirm = (user: User) => {
                   </div>
                 </div>
                 
+                {/* 🔹 SÉLECTION DU RÔLE */}
                 <div className="space-y-1">
                     <label className="text-[10px] font-bold text-slate-400 uppercase">Rôle assigné</label>
                     <div className="flex gap-2">
+                        {/* On filtre SUPER_ADMIN pour qu'il ne soit pas assignable facilement */}
                         {roles.filter(r => r.name !== 'SUPER_ADMIN').map((r) => (
                         <button 
                             key={r.id} 
@@ -315,7 +306,7 @@ const triggerDeleteConfirm = (user: User) => {
         )}
       </AnimatePresence>
 
-      {/* MODAL CONFIRMATION (Gardé identique) */}
+      {/* MODAL CONFIRMATION */}
       <AnimatePresence>
         {confirmConfig.isOpen && (
           <div className="fixed inset-0 z-[170] flex items-center justify-center p-4">
