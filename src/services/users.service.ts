@@ -23,6 +23,7 @@ export interface User {
     name: string;
   } | null;
   createdAt: string;
+  isActive?: boolean; // ✅ AJOUTÉ : Pour savoir si l'utilisateur est actif ou non
 }
 
 // 🔹 Payloads (Données envoyées au serveur)
@@ -40,6 +41,7 @@ export interface UpdateUserPayload {
   password?: string;
   roleId?: number;
   companyId?: string;
+  isActive?: boolean; // ✅ AJOUTÉ : Pour pouvoir désactiver/réactiver un compte
 }
 
 const API_URL = 'http://localhost:3000';
@@ -97,6 +99,7 @@ export const usersService = {
   },
 
   // 🔹 Mettre à jour un utilisateur (Admin ou Soi-même)
+  // Gère maintenant aussi le changement de statut (isActive)
   updateUser: async (id: string, data: UpdateUserPayload): Promise<User> => {
     // Si on met à jour "soi-même", le backend utilise souvent /users/me
     // mais votre contrôleur accepte aussi /users/:id. On utilise l'ID pour la polyvalence.
@@ -124,7 +127,11 @@ export const usersService = {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Erreur lors de la suppression');
+      // On propage l'erreur avec le statut pour pouvoir la gérer dans le composant React
+      // (ex: détecter l'erreur 409 Conflict si des documents existent)
+      const error: any = new Error(err.message || 'Erreur lors de la suppression');
+      error.status = res.status; 
+      throw error;
     }
     return res.json();
   },

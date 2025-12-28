@@ -13,12 +13,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { 
   Upload, LayoutGrid, Table2, Download, Trash2, Eye,
-  MoreVertical, FileText, Filter, X, Edit
+  MoreVertical, Edit, X, Filter
 } from 'lucide-react';
 import { useDocumentStore } from '@/store/documentStore';
 import { documentService, Document as DocumentType } from '@/services/document.service';
 import { toast } from "sonner";
 import { authService } from '@/services/authService';
+import { Badge } from "@/components/ui/badge";
 
 export default function Documents() {
   const navigate = useNavigate();
@@ -30,12 +31,13 @@ export default function Documents() {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  
+  // 🔹 États pour la modification
   const [editingDoc, setEditingDoc] = useState<DocumentType | null>(null);
   const [newCategory, setNewCategory] = useState('');
   const [newVisibility, setNewVisibility] = useState<'private' | 'public'>('private');
+  const [newTags, setNewTags] = useState(''); // ✅ Nouvel état pour les tags
 
-  // ✅ CORRECTION : Utilisation directe de la méthode centralisée
-  // Cela gère automatiquement 'ADMIN', 'SUPER_ADMIN' et les différences de casse
   const isAdmin = authService.isAdmin();
 
   // --- Récupération documents
@@ -51,7 +53,6 @@ export default function Documents() {
     }
   };
 
-  // --- Récupération catégories
   const fetchCategories = async () => {
     try {
       const cats = await documentService.getCategories();
@@ -66,7 +67,7 @@ export default function Documents() {
     fetchCategories();
   }, []);
 
-  // --- Filtrage des documents
+  // --- Filtrage
   const filteredDocs = useMemo(() => {
     return allDocuments.filter(doc => {
       const matchesSearch = doc.originalName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -76,7 +77,6 @@ export default function Documents() {
     });
   }, [allDocuments, searchQuery, categoryFilter]);
 
-  // --- Sélection
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
   };
@@ -103,12 +103,10 @@ export default function Documents() {
   };
 
   const handleDelete = async (ids: string[]) => {
-    // Protection supplémentaire côté fonction
     if (!isAdmin) {
       toast.error("Vous n'avez pas les droits pour supprimer.");
       return; 
     }
-
     if (!confirm(`Supprimer ${ids.length} document(s) ?`)) return;
     try {
       await Promise.all(ids.map(id => documentService.delete(id)));
@@ -125,18 +123,26 @@ export default function Documents() {
     window.open(window.URL.createObjectURL(blob), '_blank');
   };
 
+  // 🔹 Ouvrir le modal d'édition
   const openEdit = (doc: DocumentType) => {
     setEditingDoc(doc);
     setNewCategory(doc.category?.id || '');
     setNewVisibility(doc.visibility || 'private');
+    // ✅ Conversion Array -> String pour l'input (ex: "tag1, tag2")
+    setNewTags(doc.tags ? doc.tags.join(', ') : '');
   };
 
+  // 🔹 Sauvegarder les modifications
   const handleUpdate = async () => {
     if (!editingDoc) return;
     try {
-      await documentService.update(editingDoc.id, { categoryId: newCategory, visibility: newVisibility });
+      await documentService.update(editingDoc.id, { 
+        categoryId: newCategory, 
+        visibility: newVisibility,
+        tags: newTags // ✅ Envoi de la chaîne "tag1, tag2"
+      });
       toast.success('Document mis à jour');
-      fetchDocuments();
+      fetchDocuments(); // Rafraîchir la liste
       setEditingDoc(null);
     } catch {
       toast.error("Erreur lors de la mise à jour");
@@ -159,7 +165,6 @@ export default function Documents() {
     return '/png/file.png';
   };
 
-  // --- Menu actions avec contrôle par rôle
   const ActionMenu = ({ doc }: { doc: DocumentType }) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -170,8 +175,6 @@ export default function Documents() {
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={() => handleView(doc)}><Eye className="mr-2 h-4 w-4" /> Voir</DropdownMenuItem>
         <DropdownMenuItem onClick={() => handleDownload([doc])}><Download className="mr-2 h-4 w-4" /> Télécharger</DropdownMenuItem>
-
-        {/* 🔹 Modifier et Supprimer seulement si ADMIN */}
         {isAdmin && (
           <>
             <DropdownMenuItem onClick={() => openEdit(doc)}>
@@ -188,7 +191,7 @@ export default function Documents() {
 
   return (
     <div className="h-full flex flex-col space-y-3 overflow-hidden p-6">
-      {/* Page Header - Bouton Uploader visible seulement pour les admins */}
+      {/* Header */}
       <div className="flex-shrink-0">
         <PageHeader
           title="Documents"
@@ -203,7 +206,7 @@ export default function Documents() {
         />
       </div>
 
-      {/* Barre de Filtres et Sélection */}
+      {/* Barre d'outils */}
       <Card className="flex-shrink-0 shadow-sm border-muted">
         <CardContent className="p-2 px-3 flex items-center justify-between gap-4">
           <div className="flex flex-1 items-center gap-2">
@@ -211,18 +214,15 @@ export default function Documents() {
               <div className="flex items-center gap-2 bg-primary/5 px-3 py-1 rounded-md border border-primary/20">
                 <span className="text-sm font-bold text-primary">{selectedIds.length} sélectionnés</span>
                 <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => handleDownload(allDocuments.filter(d => selectedIds.includes(d.id)))}>Télécharger</Button>
-                
-                {/* 🔹 Bouton supprimer groupé seulement pour admin */}
                 {isAdmin && (
                   <Button variant="ghost" size="sm" className="h-8 text-xs text-destructive" onClick={() => handleDelete(selectedIds)}>Supprimer</Button>
                 )}
-                
                 <Button variant="ghost" size="sm" className="h-8" onClick={() => setSelectedIds([])}><X className="w-4 h-4" /></Button>
               </div>
             ) : (
               <>
                 <div className="relative flex-1 max-w-md">
-                  <Input className="pl-9 h-9" placeholder="Rechercher un document..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+                  <Input className="pl-9 h-9" placeholder="Rechercher..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
                   <Filter className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground" />
                 </div>
                 <select className="h-9 rounded-md border border-input bg-background px-3 py-1 text-sm outline-none cursor-pointer" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
@@ -239,7 +239,7 @@ export default function Documents() {
         </CardContent>
       </Card>
 
-      {/* Liste des Documents */}
+      {/* Liste Documents */}
       <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar min-h-0">
         {loading ? (
           <div className="flex justify-center py-10 text-muted-foreground italic text-sm">Chargement...</div>
@@ -258,7 +258,12 @@ export default function Documents() {
                 </div>
                 <CardContent className="p-3 border-t">
                   <h3 className="text-sm font-medium leading-tight line-clamp-2 min-h-[2.5rem]">{doc.originalName}</h3>
-                  <div className="flex items-center justify-between mt-2">
+                  <div className="flex flex-wrap gap-1 mt-2 mb-2">
+                    {doc.tags?.slice(0, 3).map((tag, i) => (
+                      <span key={i} className="text-[9px] bg-secondary px-1 rounded text-secondary-foreground">{tag}</span>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between">
                     <p className="text-[10px] text-muted-foreground">{formatFileSize(doc.size)}</p>
                     <span className="text-[9px] bg-muted px-1.5 py-0.5 rounded">{doc.category?.name || 'Sans catégorie'}</span>
                   </div>
@@ -273,6 +278,7 @@ export default function Documents() {
                 <tr>
                   <th className="p-3 w-10"><Checkbox checked={selectedIds.length === filteredDocs.length && filteredDocs.length > 0} onCheckedChange={toggleSelectAll} /></th>
                   <th className="p-3">Document</th>
+                  <th className="p-3">Tags</th>
                   <th className="p-3">Taille</th>
                   <th className="p-3">Catégorie</th>
                   <th className="p-3 text-right">Actions</th>
@@ -284,7 +290,15 @@ export default function Documents() {
                     <td className="p-3"><Checkbox checked={selectedIds.includes(doc.id)} onCheckedChange={() => toggleSelect(doc.id)} /></td>
                     <td className="p-3 flex items-center gap-3">
                       <img src={getPreviewUrl(doc)} className="w-7 h-7 object-contain" alt="" />
-                      <span className="text-sm font-medium truncate max-w-[500px]">{doc.originalName}</span>
+                      <span className="text-sm font-medium truncate max-w-[300px]">{doc.originalName}</span>
+                    </td>
+                    <td className="p-3">
+                      <div className="flex flex-wrap gap-1">
+                        {doc.tags?.slice(0, 2).map((tag, i) => (
+                          <Badge key={i} variant="outline" className="text-[10px] h-5 px-1">{tag}</Badge>
+                        ))}
+                        {doc.tags && doc.tags.length > 2 && <span className="text-[10px] text-muted-foreground">+{doc.tags.length - 2}</span>}
+                      </div>
                     </td>
                     <td className="p-3 text-xs text-muted-foreground">{formatFileSize(doc.size)}</td>
                     <td className="p-3 text-xs">{doc.category?.name || '-'}</td>
@@ -297,26 +311,41 @@ export default function Documents() {
         )}
       </div>
 
-      {/* Modal édition de document */}
+      {/* 🔹 MODAL ÉDITION */}
       {editingDoc && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-card p-6 rounded-md w-[300px] flex flex-col gap-4 shadow-lg border">
+          <div className="bg-card p-6 rounded-md w-[350px] flex flex-col gap-4 shadow-lg border">
             <h3 className="text-sm font-bold">Modifier le document</h3>
-            <label className="flex flex-col text-xs gap-1">
+            
+            <label className="flex flex-col text-xs gap-1 font-medium">
               Catégorie
-              <select className="border rounded px-2 py-1 text-sm bg-background cursor-pointer" value={newCategory} onChange={(e) => setNewCategory(e.target.value)}>
+              <select className="border rounded px-2 py-1 text-sm bg-background cursor-pointer h-9" value={newCategory} onChange={(e) => setNewCategory(e.target.value)}>
                 <option value="">Sélectionner</option>
                 {allCategories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
               </select>
             </label>
-            <label className="flex flex-col text-xs gap-1">
+
+            {/* ✅ Champ Tags Ajouté */}
+            <label className="flex flex-col text-xs gap-1 font-medium">
+              Tags
+              <Input 
+                value={newTags} 
+                onChange={(e) => setNewTags(e.target.value)}
+                placeholder="Ex: important, facture, 2024"
+                className="h-9"
+              />
+              <span className="text-[10px] text-muted-foreground font-normal">Séparez les tags par des virgules.</span>
+            </label>
+
+            <label className="flex flex-col text-xs gap-1 font-medium">
               Visibilité
-              <select className="border rounded px-2 py-1 text-sm bg-background cursor-pointer" value={newVisibility} onChange={(e) => setNewVisibility(e.target.value as 'private' | 'public')}>
-                <option value="private">Privé</option>
-                <option value="public">Public</option>
+              <select className="border rounded px-2 py-1 text-sm bg-background cursor-pointer h-9" value={newVisibility} onChange={(e) => setNewVisibility(e.target.value as 'private' | 'public')}>
+                <option value="private">Privé (Moi & Admin)</option>
+                <option value="public">Public (Tout le monde)</option>
               </select>
             </label>
-            <div className="flex justify-end gap-2 mt-2">
+
+            <div className="flex justify-end gap-2 mt-4">
               <Button size="sm" variant="ghost" onClick={() => setEditingDoc(null)}>Annuler</Button>
               <Button size="sm" onClick={handleUpdate}>Enregistrer</Button>
             </div>
