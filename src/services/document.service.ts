@@ -6,7 +6,6 @@ export interface UploadDocumentPayload {
   tags?: string; // Chaîne séparée par des virgules
   categoryId: string;
   visibility?: 'private' | 'public';
-  replace?: boolean; // Option pour remplacer un document existant
 }
 
 export interface UpdateDocumentPayload {
@@ -49,11 +48,8 @@ const getAuthToken = (): string | null => {
 const getAuthHeaders = (isFormData: boolean = false): HeadersInit => {
   const token = getAuthToken();
   const headers: Record<string, string> = {};
-
   if (token) headers['Authorization'] = `Bearer ${token}`;
-
   if (!isFormData) headers['Content-Type'] = 'application/json';
-
   return headers;
 };
 
@@ -71,7 +67,6 @@ export const documentService = {
     if (payload.description) formData.append('description', payload.description);
     if (payload.tags) formData.append('tags', payload.tags);
     if (payload.visibility) formData.append('visibility', payload.visibility);
-    if (payload.replace) formData.append('replace', String(payload.replace));
 
     const res = await fetch(`${API_BASE_URL}/documents/upload`, {
       method: 'POST',
@@ -80,8 +75,8 @@ export const documentService = {
     });
 
     if (!res.ok) {
-      const err = await res.json().catch(() => null);
-      throw new Error(err?.message || "Erreur lors de l'upload");
+      // Message simplifié pour l'utilisateur
+      throw new Error("Ce document existe déjà, veuillez changer le nom du fichier.");
     }
 
     return await res.json();

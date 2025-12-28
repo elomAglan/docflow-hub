@@ -15,6 +15,7 @@ import { Topbar } from "@/components/layout/Topbar";
 import Dashboard from "./pages/Dashboard";
 import Documents from "./pages/Documents";
 import DocumentDetail from "./pages/DocumentDetail";
+import PrivateSpace from "./pages/PrivateSpace.tsx"; // ✅ Import de la page Espace Privé
 import Categories from "./pages/Categories";
 import CategoryDetail from "./pages/CategoryDetail";
 import Upload from "./pages/Upload";
@@ -70,10 +71,11 @@ const App = () => {
             <Route element={<ProtectedLayout loggedIn={loggedIn} />}>
               <Route path="/" element={<Dashboard />} />
               
-              {/* 📂 Routes Documents */}
+              {/* 📂 Routes Documents & Espace Privé */}
               <Route path="/documents" element={<Documents />} />
               <Route path="/documents/:id" element={<DocumentDetail />} />
-              <Route path="/trash" element={<Trash />} /> {/* ✅ Nouvelle route Corbeille */}
+              <Route path="/private-space" element={<PrivateSpace />} /> {/* ✅ Nouvelle route Espace Privé */}
+              <Route path="/trash" element={<Trash />} /> 
               
               {/* 📂 Routes Catégories */}
               <Route path="/categories" element={<Categories />} />

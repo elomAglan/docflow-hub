@@ -10,7 +10,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Plus,
-  Trash2 // ✅ Import de l'icône Corbeille
+  Trash2,
+  Lock // ✅ Import de l'icône Lock pour l'espace privé
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -21,8 +22,9 @@ import { useNavigate, NavLink } from "react-router-dom";
 const navItems = [
   { title: "Dashboard", icon: LayoutDashboard, url: "/" },
   { title: "Documents", icon: FileText, url: "/documents" },
+  { title: "Espace privé", icon: Lock, url: "/private-space" }, // ✅ Ajout de l'Espace privé
   { title: "Catégories", icon: Tags, url: "/categories" },
-  { title: "Corbeille", icon: Trash2, url: "/trash" }, // ✅ Ajout de la Corbeille
+  { title: "Corbeille", icon: Trash2, url: "/trash" }, 
   { title: "Upload", icon: Upload, url: "/upload" },
   { title: "Utilisateurs", icon: Users, url: "/users" },
   { title: "Rôles", icon: Shield, url: "/roles" },
@@ -83,7 +85,13 @@ export function Sidebar() {
               )
             }
           >
-            <item.icon className={cn("w-5 h-5 flex-shrink-0", item.url === "/trash" && "text-orange-500/80")} />
+            <item.icon 
+              className={cn(
+                "w-5 h-5 flex-shrink-0", 
+                item.url === "/trash" && "text-orange-500/80",
+                item.url === "/private-space" && "text-blue-500/80" // ✅ Optionnel : petite couleur bleue pour l'espace privé
+              )} 
+            />
             {!collapsed && <span>{item.title}</span>}
           </NavLink>
         ))}
