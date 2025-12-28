@@ -1,139 +1,146 @@
 import { authService } from './authService';
 
-// ⚠️ Correspond aux valeurs exactes de ton enum PostgreSQL
-export type UserRole = 'super_admin' | 'admin' | 'user';
+// 🔹 Type des permissions (pour correspondre au Backend)
+export type Permission = 'read' | 'write' | 'delete' | 'manage_users' | 'manage_roles';
 
+// 🔹 Interface pour le Rôle
+export interface Role {
+  id: number;
+  name: string; 
+  description: string | null;
+  permissions: Permission[];
+  userCount?: number;
+}
+
+// 🔹 Interface Utilisateur (Format de réponse du Backend)
 export interface User {
   id: string;
   name: string;
   email: string;
-  role: UserRole;
-  companyId?: string;
-  companyName?: string;
+  role: Role; 
+  company?: {
+    id: string;
+    name: string;
+  } | null;
   createdAt: string;
+}
+
+// 🔹 Payloads (Données envoyées au serveur)
+export interface CreateUserPayload {
+  name: string;
+  email: string;
+  password?: string;
+  roleId: number; 
+  companyId?: string;
+}
+
+export interface UpdateUserPayload {
+  name?: string;
+  email?: string;
+  password?: string;
+  roleId?: number;
+  companyId?: string;
 }
 
 const API_URL = 'http://localhost:3000';
 
+// Centralisation de la configuration des headers pour éviter la répétition
+const getAuthHeaders = () => {
+  const token = authService.getToken();
+  if (!token) throw new Error('Session expirée ou token manquant');
+  return {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${token}`,
+  };
+};
+
 export const usersService = {
+  // 🔹 Récupérer mon profil (celui de l'utilisateur connecté)
+  getMe: async (): Promise<User> => {
+    const res = await fetch(`${API_URL}/users/me`, {
+      headers: getAuthHeaders(),
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || 'Impossible de récupérer votre profil');
+    }
+    return res.json();
+  },
+
   // 🔹 Récupérer les utilisateurs d'une entreprise
   getUsersByCompany: async (companyId: string): Promise<User[]> => {
-    const token = authService.getToken();
-    if (!token) throw new Error('Token d’authentification manquant');
-
     const res = await fetch(`${API_URL}/users/company/${companyId}`, {
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+      headers: getAuthHeaders(),
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || 'Erreur lors de la récupération des utilisateurs');
     }
-
     return res.json();
   },
 
   // 🔹 Créer un utilisateur
-  createUser: async (data: { name: string; email: string; password?: string; role: UserRole; companyId?: string }): Promise<User> => {
-    const token = authService.getToken();
-    if (!token) throw new Error('Token d’authentification manquant');
-
-    // Générer un mot de passe si non fourni
-    const payload = {
-      ...data,
-      password: data.password || Math.random().toString(36).slice(-8), // mot de passe aléatoire 8 caractères
-    };
-
+  createUser: async (data: CreateUserPayload): Promise<User> => {
     const res = await fetch(`${API_URL}/users`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Erreur lors de la création de l’utilisateur');
-    }
-
-    const createdUser = await res.json();
-
-    // ⚠️ Pour l’instant on laisse l’envoi par email désactivé
-    // console.log(`Mot de passe généré pour ${createdUser.email}: ${payload.password}`);
-
-    return createdUser;
-  },
-
-  // 🔹 Mettre à jour un utilisateur
-  updateUser: async (
-    id: string,
-    data: { name?: string; email?: string; role?: UserRole; password?: string; companyId?: string }
-  ): Promise<User> => {
-    const token = authService.getToken();
-    if (!token) throw new Error('Token d’authentification manquant');
-
-    const res = await fetch(`${API_URL}/users/${id}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify(data),
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Erreur lors de la mise à jour de l’utilisateur');
+      throw new Error(err.message || 'Erreur lors de la création');
     }
-
     return res.json();
   },
 
-  // 🔹 Supprimer un utilisateur
-  deleteUser: async (id: string) => {
-    const token = authService.getToken();
-    if (!token) throw new Error('Token d’authentification manquant');
-
-    const res = await fetch(`${API_URL}/users/${id}`, {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+  // 🔹 Mettre à jour un utilisateur (Admin ou Soi-même)
+  updateUser: async (id: string, data: UpdateUserPayload): Promise<User> => {
+    // Si on met à jour "soi-même", le backend utilise souvent /users/me
+    // mais votre contrôleur accepte aussi /users/:id. On utilise l'ID pour la polyvalence.
+    const endpoint = id === 'me' ? `${API_URL}/users/me` : `${API_URL}/users/${id}`;
+    
+    const res = await fetch(endpoint, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data),
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Erreur lors de la suppression de l’utilisateur');
+      throw new Error(err.message || 'Erreur lors de la mise à jour');
     }
-
     return res.json();
   },
 
-  // 🔹 Changer le mot de passe de l’utilisateur connecté
-  changePassword: async (currentPassword: string, newPassword: string) => {
-    const token = authService.getToken();
-    if (!token) throw new Error('Token d’authentification manquant');
+  // 🔹 Supprimer un utilisateur
+  deleteUser: async (id: string): Promise<{ message: string }> => {
+    const res = await fetch(`${API_URL}/users/${id}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    });
 
-    const res = await fetch(`${API_URL}/users/me/password`, {
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || 'Erreur lors de la suppression');
+    }
+    return res.json();
+  },
+
+  // 🔹 Changer son propre mot de passe (Correction de l'endpoint)
+  changePassword: async (currentPassword: string, newPassword: string): Promise<{ message: string }> => {
+    const res = await fetch(`${API_URL}/users/me/password`, { // ✅ Match avec le @Patch('me/password') du contrôleur
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify({ currentPassword, newPassword }),
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Erreur lors du changement de mot de passe');
+      throw new Error(err.message || 'Erreur de changement de mot de passe');
     }
-
     return res.json();
   },
 };

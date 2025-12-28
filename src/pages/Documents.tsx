@@ -34,9 +34,9 @@ export default function Documents() {
   const [newCategory, setNewCategory] = useState('');
   const [newVisibility, setNewVisibility] = useState<'private' | 'public'>('private');
 
-  // 🔹 Récupération du rôle et calcul de la permission admin
-  const currentRole = authService.getRole();
-  const isAdmin = currentRole === 'admin' || currentRole === 'super_admin';
+  // 🔹 CORRECTION : Utilisation de getRoleName()
+  const roleName = authService.getRoleName();
+  const isAdmin = roleName === 'admin' || roleName === 'super_admin';
 
   // --- Récupération documents
   const fetchDocuments = async () => {
@@ -103,7 +103,7 @@ export default function Documents() {
   };
 
   const handleDelete = async (ids: string[]) => {
-    if (!isAdmin) return; // Sécurité supplémentaire
+    if (!isAdmin) return; 
     if (!confirm(`Supprimer ${ids.length} document(s) ?`)) return;
     try {
       await Promise.all(ids.map(id => documentService.delete(id)));
@@ -185,16 +185,17 @@ export default function Documents() {
     <div className="h-full flex flex-col space-y-3 overflow-hidden p-6">
       {/* Page Header - Bouton Uploader visible seulement pour les admins */}
       <div className="flex-shrink-0">
-<PageHeader
-  title="Documents"
-  description="Gestion de vos fichiers"
-  actions={
-    <Button onClick={() => navigate('/upload')} size="sm" className="gap-2">
-      <Upload className="w-4 h-4" /> Uploader
-    </Button>
-  }
-/>
-
+        <PageHeader
+          title="Documents"
+          description="Gestion de vos fichiers"
+          actions={
+            isAdmin && (
+              <Button onClick={() => navigate('/upload')} size="sm" className="gap-2">
+                <Upload className="w-4 h-4" /> Uploader
+              </Button>
+            )
+          }
+        />
       </div>
 
       {/* Barre de Filtres et Sélection */}
@@ -219,7 +220,7 @@ export default function Documents() {
                   <Input className="pl-9 h-9" placeholder="Rechercher un document..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
                   <Filter className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground" />
                 </div>
-                <select className="h-9 rounded-md border border-input bg-background px-3 py-1 text-sm outline-none" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                <select className="h-9 rounded-md border border-input bg-background px-3 py-1 text-sm outline-none cursor-pointer" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
                   <option value="">Toutes les catégories</option>
                   {allCategories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
                 </select>
@@ -237,6 +238,8 @@ export default function Documents() {
       <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar min-h-0">
         {loading ? (
           <div className="flex justify-center py-10 text-muted-foreground italic text-sm">Chargement...</div>
+        ) : filteredDocs.length === 0 ? (
+          <div className="flex justify-center py-10 text-muted-foreground text-sm">Aucun document trouvé.</div>
         ) : viewMode === 'grid' ? (
           <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 pb-4">
             {filteredDocs.map((doc) => (
@@ -296,14 +299,14 @@ export default function Documents() {
             <h3 className="text-sm font-bold">Modifier le document</h3>
             <label className="flex flex-col text-xs gap-1">
               Catégorie
-              <select className="border rounded px-2 py-1 text-sm bg-background" value={newCategory} onChange={(e) => setNewCategory(e.target.value)}>
+              <select className="border rounded px-2 py-1 text-sm bg-background cursor-pointer" value={newCategory} onChange={(e) => setNewCategory(e.target.value)}>
                 <option value="">Sélectionner</option>
                 {allCategories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
               </select>
             </label>
             <label className="flex flex-col text-xs gap-1">
               Visibilité
-              <select className="border rounded px-2 py-1 text-sm bg-background" value={newVisibility} onChange={(e) => setNewVisibility(e.target.value as 'private' | 'public')}>
+              <select className="border rounded px-2 py-1 text-sm bg-background cursor-pointer" value={newVisibility} onChange={(e) => setNewVisibility(e.target.value as 'private' | 'public')}>
                 <option value="private">Privé</option>
                 <option value="public">Public</option>
               </select>

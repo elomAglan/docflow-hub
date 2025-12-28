@@ -1,14 +1,18 @@
 // src/services/profile.service.ts
 import { authService } from "./authService";
+import { Role } from "./users.service"; // On réutilise l'interface Role du usersService
 
 export interface UserProfile {
   id: string;
   name: string;
-  role: string;
+  role: Role; // 🔹 Changé de string à Role (Objet)
   email: string;
-  createdAt: string; // ISO string
+  createdAt: string; 
   avatar?: string;
-  companyId?: string;
+  company?: {
+    id: string;
+    name: string;
+  };
 }
 
 export interface OrganizationProfile {
@@ -21,13 +25,6 @@ export interface OrganizationProfile {
   usersCount: number;
 }
 
-export interface UserType {
-  id: string;
-  name: string;
-  email: string;
-  role: 'USER' | 'ADMIN';
-}
-
 export interface ProfileResponse {
   user: UserProfile;
   organization: OrganizationProfile | null;
@@ -36,7 +33,7 @@ export interface ProfileResponse {
 const API_URL = "http://localhost:3000";
 
 export const profileService = {
-  // Récupérer le profil
+  // 🔹 Récupérer le profil complet (Moi + Mon entreprise)
   getProfile: async (): Promise<ProfileResponse> => {
     const token = authService.getToken();
     if (!token) throw new Error("Token d'authentification manquant.");
@@ -46,30 +43,32 @@ export const profileService = {
       Authorization: `Bearer ${token}`,
     };
 
-    // --- Utilisateur ---
+    // --- Récupération de l'utilisateur courant ---
     const userRes = await fetch(`${API_URL}/users/me`, { headers });
     if (!userRes.ok) {
       const err = await userRes.json().catch(() => ({}));
-      throw new Error(err.message || "Erreur lors de la récupération du profil utilisateur");
+      throw new Error(err.message || "Erreur lors de la récupération du profil");
     }
-    const userResult: any = await userRes.json();
+    const userResult = await userRes.json();
 
+    // Mapping propre pour s'assurer que le rôle est bien un objet
     const mappedUser: UserProfile = {
       id: userResult.id,
       name: userResult.name,
-      role: userResult.role,
+      role: userResult.role, // Objet { id, name, description, permissions }
       email: userResult.email,
       avatar: userResult.avatar,
-      companyId: userResult.companyId,
+      company: userResult.company, // Relation TypeORM vers l'entreprise
       createdAt: userResult.createdAt,
     };
 
-    // --- Organisation ---
+    // --- Récupération de l'organisation ---
     let organization: OrganizationProfile | null = null;
     try {
+      // On utilise /companies/me pour l'entreprise de l'utilisateur connecté
       const orgRes = await fetch(`${API_URL}/companies/me`, { headers });
       if (orgRes.ok) {
-        const orgResult: any = await orgRes.json();
+        const orgResult = await orgRes.json();
         organization = {
           id: orgResult.id,
           name: orgResult.name,
@@ -77,42 +76,19 @@ export const profileService = {
           plan: orgResult.plan,
           subscriptionStart: orgResult.subscriptionStart,
           subscriptionEnd: orgResult.subscriptionEnd,
-          usersCount: orgResult.usersCount,
+          usersCount: orgResult.usersCount || 0,
         };
       }
     } catch (err) {
-      console.warn("Erreur récupération organisation", err);
+      console.warn("L'utilisateur n'est rattaché à aucune organisation ou erreur API", err);
     }
 
     return { user: mappedUser, organization };
   },
 
-  // ⚡ Récupérer les utilisateurs de l'organisation
-  getUsersByCompany: async (companyId: string): Promise<UserType[]> => {
+  // ⚡ Mettre à jour le nom/profil de l'utilisateur
+  updateProfile: async (data: { name: string; avatar?: string }): Promise<UserProfile> => {
     const token = authService.getToken();
-    if (!token) throw new Error("Token d'authentification manquant.");
-
-    const res = await fetch(`${API_URL}/users/company/${companyId}`, {
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || "Erreur lors de la récupération des utilisateurs");
-    }
-
-    const usersList: UserType[] = await res.json();
-    return usersList;
-  },
-
-  // ⚡ Mettre à jour le profil de l'utilisateur courant
-  updateProfile: async (data: { name: string }): Promise<UserProfile> => {
-    const token = authService.getToken();
-    if (!token) throw new Error("Token d'authentification manquant.");
-
     const res = await fetch(`${API_URL}/users/me`, {
       method: "PATCH",
       headers: {
@@ -124,26 +100,15 @@ export const profileService = {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || "Erreur lors de la mise à jour du profil");
+      throw new Error(err.message || "Erreur lors de la mise à jour");
     }
 
-    const updatedUser = await res.json();
-    return {
-      id: updatedUser.id,
-      name: updatedUser.name,
-      role: updatedUser.role,
-      email: updatedUser.email,
-      avatar: updatedUser.avatar,
-      createdAt: updatedUser.createdAt,
-      companyId: updatedUser.companyId,
-    };
+    return res.json();
   },
 
-  // ⚡ Mettre à jour le nom de l'organisation
-  updateOrganization: async (data: { name: string }): Promise<OrganizationProfile> => {
+  // ⚡ Mettre à jour les infos de l'entreprise
+  updateOrganization: async (data: { name?: string; phone?: string }): Promise<OrganizationProfile> => {
     const token = authService.getToken();
-    if (!token) throw new Error("Token d'authentification manquant.");
-
     const res = await fetch(`${API_URL}/companies/me`, {
       method: "PATCH",
       headers: {
@@ -158,36 +123,26 @@ export const profileService = {
       throw new Error(err.message || "Erreur lors de la mise à jour de l'organisation");
     }
 
-    const updatedOrg = await res.json();
-
-    return {
-      id: updatedOrg.id,
-      name: updatedOrg.name,
-      phone: updatedOrg.phone,
-      plan: updatedOrg.plan,
-      subscriptionStart: updatedOrg.subscriptionStart,
-      subscriptionEnd: updatedOrg.subscriptionEnd,
-      usersCount: updatedOrg.usersCount,
-    };
+    return res.json();
   },
 
-  // ⚡ Changer le mot de passe de l'utilisateur courant
-  changePassword: async (data: { currentPassword: string; newPassword: string }): Promise<void> => {
+  // ⚡ Changer le mot de passe (Endpoint harmonisé avec usersService)
+  changePassword: async (currentPassword: string, newPassword: string): Promise<{ message: string }> => {
     const token = authService.getToken();
-    if (!token) throw new Error("Token d'authentification manquant.");
-
-    const res = await fetch(`${API_URL}/users/me/password`, {
+    const res = await fetch(`${API_URL}/users/change-password`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify(data),
+      body: JSON.stringify({ currentPassword, newPassword }),
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || "Erreur lors du changement de mot de passe");
+      throw new Error(err.message || "Ancien mot de passe incorrect");
     }
+
+    return res.json();
   },
 };

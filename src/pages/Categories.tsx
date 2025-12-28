@@ -22,8 +22,9 @@ const PRESET_COLORS = [
 const Categories = () => {
   const navigate = useNavigate();
 
-  const role = authService.getRole();
-  const isAdmin = role === "admin" || role === "super_admin";
+  // 🔹 CORRECTION ICI : Utilisation de getRoleName()
+  const roleName = authService.getRoleName(); 
+  const isAdmin = roleName === "admin" || roleName === "super_admin";
 
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -197,11 +198,9 @@ const Categories = () => {
                 <TableHead>Nom</TableHead>
                 <TableHead>Description</TableHead>
 
-                {isAdmin && (
-                  <TableHead className="text-center">
-                    Nombre de documents
-                  </TableHead>
-                )}
+                <TableHead className="text-center">
+                  Nombre de documents
+                </TableHead>
 
                 {isAdmin && (
                   <TableHead className="text-right">
@@ -229,11 +228,9 @@ const Categories = () => {
                     {cat.description || "—"}
                   </TableCell>
 
-                  {isAdmin && (
-                    <TableCell className="text-center">
-                      <Badge variant="secondary">{cat.count || 0} docs</Badge>
-                    </TableCell>
-                  )}
+                  <TableCell className="text-center">
+                    <Badge variant="secondary">{cat.count || 0} docs</Badge>
+                  </TableCell>
 
                   {isAdmin && (
                     <TableCell className="text-right">

@@ -1,29 +1,40 @@
 // src/services/authService.ts
 
+// 🔹 Types de permissions synchronisés avec le Backend
+export type Permission = 'read' | 'write' | 'delete' | 'manage_users' | 'manage_roles';
+
+export interface Role {
+  id: number;
+  name: string; // Ex: "SUPER_ADMIN", "ADMIN", "USER"
+  description?: string;
+  permissions: Permission[];
+}
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: Role; // Objet complet provenant de la relation TypeORM
+  company: {
+    id: string;
+    name: string;
+  } | null;
+}
+
 interface LoginData {
   email: string;
   password: string;
 }
 
-export type UserRole = 'super_admin' | 'admin' | 'user';
-
-export interface User {
-  id: string;
-  name?: string;
-  email: string;
-  role: UserRole;
-  companyId: string | null;
-}
-
 interface LoginResponse {
-  token: string;
+  access_token: string;
   user: User;
 }
 
 const API_URL = "http://localhost:3000";
 
 export const authService = {
-  // 🔹 Login
+  // 🔹 Connexion
   login: async (data: LoginData): Promise<LoginResponse> => {
     const res = await fetch(`${API_URL}/auth/login`, {
       method: "POST",
@@ -34,53 +45,77 @@ export const authService = {
     const result = await res.json();
 
     if (!res.ok) {
-      throw new Error(result.message || "Erreur de connexion");
+      throw new Error(result.message || "Identifiants invalides");
     }
 
-    const token: string = result.access_token || result.token;
-    const user: User = result.user;
+    const { access_token, user } = result;
 
-    if (!token) throw new Error("Token manquant dans la réponse du serveur");
-    if (!user || !user.id || !user.role) throw new Error("Informations utilisateur manquantes ou invalides");
+    if (!access_token) throw new Error("Erreur serveur : Token manquant");
+    if (!user || !user.role) throw new Error("Données utilisateur ou rôle manquants");
 
-    // 🔹 Stocke le token et l'utilisateur dans localStorage
-    localStorage.setItem("token", token);
+    // 💾 Stockage de l'objet User (qui contient l'objet Role)
+    localStorage.setItem("token", access_token);
     localStorage.setItem("user", JSON.stringify(user));
-    localStorage.setItem("role", user.role); // <-- stocke aussi le rôle pour le sidebar
 
-    return { token, user };
+    return { access_token, user };
   },
 
-  // 🔹 Logout
+  // 🔹 Déconnexion
   logout: () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
-    localStorage.removeItem("role");
+    window.location.href = "/login";
   },
 
-  // 🔹 Récupérer le token
   getToken: (): string | null => localStorage.getItem("token"),
 
-  // 🔹 Récupérer l'utilisateur
+  // 🔹 Récupérer l'utilisateur stocké
   getUser: (): User | null => {
-    const user = localStorage.getItem("user");
-    if (!user) return null;
+    const userJson = localStorage.getItem("user");
+    if (!userJson) return null;
     try {
-      return JSON.parse(user) as User;
+      return JSON.parse(userJson) as User;
     } catch {
       localStorage.removeItem("user");
       return null;
     }
   },
 
-  // 🔹 Récupérer le rôle
-  getRole: (): UserRole | null => {
-    const role = localStorage.getItem("role");
-    if (!role) return null;
-    if (role === 'super_admin' || role === 'admin' || role === 'user') return role;
-    return null;
+  // 🔹 Récupérer le nom du rôle (ex: "ADMIN")
+  // On le garde en MAJUSCULE pour matcher exactement avec le backend
+  getRoleName: (): string | null => {
+    const user = authService.getUser();
+    return user?.role?.name || null;
   },
 
-  // 🔹 Vérifie si connecté
-  isLoggedIn: (): boolean => !!localStorage.getItem("token"),
+  // 🔹 Helpers de rôles
+  isSuperAdmin: (): boolean => authService.getRoleName() === 'SUPER_ADMIN',
+  
+  isAdmin: (): boolean => {
+    const role = authService.getRoleName();
+    return role === 'ADMIN' || role === 'SUPER_ADMIN';
+  },
+
+  // 🔹 Vérifier une permission spécifique
+  // Exemple: authService.hasPermission('manage_users')
+  hasPermission: (permission: Permission): boolean => {
+    const user = authService.getUser();
+    if (!user || !user.role || !user.role.permissions) return false;
+    
+    // Le Super Admin a souvent toutes les permissions par défaut
+    if (user.role.name === 'SUPER_ADMIN') return true;
+
+    return user.role.permissions.includes(permission);
+  },
+
+  isLoggedIn: (): boolean => !!authService.getToken(),
+
+  // 🔹 Helper pour les futurs appels API
+  getAuthHeaders: () => {
+    const token = authService.getToken();
+    return {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${token}`
+    };
+  }
 };
