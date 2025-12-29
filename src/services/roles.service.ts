@@ -1,9 +1,9 @@
 import { authService } from './authService';
 
-// 🔹 Types de permissions (doivent correspondre exactement au backend)
-export type Permission = 'read' | 'write' | 'delete' | 'manage_users' | 'manage_roles';
+// 🔹 Types de permissions
+export type Permission = 'upload' | 'delete' | 'view' | 'download';
 
-// 🔹 Interface du Rôle
+// 🔹 Interface du Rôle (Réception)
 export interface Role {
   id: string | number;
   name: string;
@@ -12,11 +12,18 @@ export interface Role {
   permissions: Permission[];
 }
 
-// 🔹 Payloads (Données envoyées au serveur)
+// 🔹 DTO Création (Envoi)
 export interface CreateRoleDto {
   name: string;
   description: string;
   permissions: Permission[];
+}
+
+// 🔹 DTO Mise à jour (Envoi - Champs optionnels pour la flexibilité)
+export interface UpdateRoleDto {
+  name?: string;
+  description?: string;
+  permissions?: Permission[];
 }
 
 const API_URL = 'http://localhost:3000';
@@ -32,11 +39,8 @@ const getAuthHeaders = () => {
 };
 
 export const rolesService = {
-  /**
-   * 🔹 Récupérer tous les rôles
-   * Utilisé par Users.tsx et Roles.tsx
-   */
-  getAllRoles: async (): Promise<Role[]> => {
+  // Récupérer les rôles
+  getRoles: async (): Promise<Role[]> => {
     const res = await fetch(`${API_URL}/roles`, {
       method: 'GET',
       headers: getAuthHeaders(),
@@ -50,17 +54,12 @@ export const rolesService = {
     return res.json();
   },
 
-  /**
-   * 🔹 Alias pour getAllRoles
-   * Évite les erreurs dans Roles.tsx si le fichier utilise encore l'ancien nom
-   */
-  getRoles: async (): Promise<Role[]> => {
-    return rolesService.getAllRoles();
+  // Alias pour compatibilité si utilisé ailleurs
+  getAllRoles: async (): Promise<Role[]> => {
+    return rolesService.getRoles();
   },
 
-  /**
-   * 🔹 Créer un nouveau rôle
-   */
+  // Créer un rôle
   createRole: async (data: CreateRoleDto): Promise<Role> => {
     const res = await fetch(`${API_URL}/roles`, {
       method: 'POST',
@@ -76,28 +75,23 @@ export const rolesService = {
     return res.json();
   },
 
-  /**
-   * 🔹 Mettre à jour les permissions d'un rôle
-   * Note : On utilise PATCH car c'est une modification partielle
-   */
-  updatePermissions: async (roleId: string | number, permissions: Permission[]): Promise<Role> => {
-    const res = await fetch(`${API_URL}/roles/${roleId}/permissions`, {
-      method: 'PATCH',
+  // 🔹 C'est ici la correction principale : updateRole au lieu de updatePermissions
+  updateRole: async (roleId: string | number, data: UpdateRoleDto): Promise<Role> => {
+    const res = await fetch(`${API_URL}/roles/${roleId}`, {
+      method: 'PUT', // Utiliser PUT pour une mise à jour globale (Nom + Desc + Perms)
       headers: getAuthHeaders(),
-      body: JSON.stringify({ permissions }),
+      body: JSON.stringify(data),
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Erreur lors de la mise à jour des permissions');
+      throw new Error(err.message || 'Erreur lors de la mise à jour du rôle');
     }
 
     return res.json();
   },
 
-  /**
-   * 🔹 Supprimer un rôle
-   */
+  // Supprimer un rôle
   deleteRole: async (roleId: string | number): Promise<void> => {
     const res = await fetch(`${API_URL}/roles/${roleId}`, {
       method: 'DELETE',
