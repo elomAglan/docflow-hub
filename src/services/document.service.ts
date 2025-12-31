@@ -54,9 +54,9 @@ const getAuthHeaders = (isFormData: boolean = false): HeadersInit => {
 };
 
 export const documentService = {
-  /**
-   * Upload de documents
-   */
+  // -----------------------------
+  // Upload de documents
+  // -----------------------------
   upload: async (payload: UploadDocumentPayload) => {
     if (!payload.categoryId) throw new Error('La catégorie est obligatoire');
     if (!payload.files || payload.files.length === 0) throw new Error('Aucun fichier sélectionné');
@@ -70,21 +70,20 @@ export const documentService = {
 
     const res = await fetch(`${API_BASE_URL}/documents/upload`, {
       method: 'POST',
-      headers: getAuthHeaders(true), // ne pas définir Content-Type pour FormData
+      headers: getAuthHeaders(true),
       body: formData,
     });
 
     if (!res.ok) {
-      // Message simplifié pour l'utilisateur
       throw new Error("Ce document existe déjà, veuillez changer le nom du fichier.");
     }
 
     return await res.json();
   },
 
-  /**
-   * Récupérer tous les documents actifs
-   */
+  // -----------------------------
+  // Récupérer tous les documents actifs
+  // -----------------------------
   getAll: async (): Promise<Document[]> => {
     const res = await fetch(`${API_BASE_URL}/documents`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Impossible de récupérer les documents');
@@ -96,9 +95,9 @@ export const documentService = {
     }));
   },
 
-  /**
-   * Récupérer les documents supprimés (corbeille)
-   */
+  // -----------------------------
+  // Récupérer les documents supprimés
+  // -----------------------------
   findTrash: async (): Promise<Document[]> => {
     const res = await fetch(`${API_BASE_URL}/documents/trash`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Impossible de récupérer la corbeille');
@@ -110,27 +109,27 @@ export const documentService = {
     }));
   },
 
-  /**
-   * Récupérer un document par ID
-   */
+  // -----------------------------
+  // Récupérer un document par ID
+  // -----------------------------
   getById: async (id: string): Promise<Document> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Document non trouvé');
     return await res.json();
   },
 
-  /**
-   * Télécharger le fichier binaire (Blob)
-   */
+  // -----------------------------
+  // Télécharger un fichier
+  // -----------------------------
   downloadFile: async (id: string): Promise<Blob> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}/file`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Erreur de téléchargement');
     return await res.blob();
   },
 
-  /**
-   * Envoyer à la corbeille (Soft Delete)
-   */
+  // -----------------------------
+  // Supprimer (soft delete)
+  // -----------------------------
   delete: async (id: string): Promise<void> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}`, {
       method: 'DELETE',
@@ -139,9 +138,9 @@ export const documentService = {
     if (!res.ok) throw new Error('Impossible de supprimer le document');
   },
 
-  /**
-   * Restaurer un document de la corbeille
-   */
+  // -----------------------------
+  // Restaurer un document
+  // -----------------------------
   restore: async (id: string): Promise<void> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}/restore`, {
       method: 'PATCH',
@@ -150,9 +149,9 @@ export const documentService = {
     if (!res.ok) throw new Error('Impossible de restaurer le document');
   },
 
-  /**
-   * Suppression DÉFINITIVE
-   */
+  // -----------------------------
+  // Suppression définitive
+  // -----------------------------
   permanentDelete: async (id: string): Promise<void> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}/permanent`, {
       method: 'DELETE',
@@ -161,22 +160,34 @@ export const documentService = {
     if (!res.ok) throw new Error('Impossible de supprimer définitivement');
   },
 
-  /**
-   * Mettre à jour un document (description, tags, visibilité, catégorie)
-   */
+  // -----------------------------
+  // Mettre à jour un document
+  // -----------------------------
   update: async (id: string, payload: UpdateDocumentPayload): Promise<Document> => {
+    const token = getAuthToken();
+    if (!token) throw new Error('Token manquant ou expiré.');
+
     const res = await fetch(`${API_BASE_URL}/documents/${id}`, {
       method: 'PATCH',
-      headers: getAuthHeaders(),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) throw new Error('Impossible de mettre à jour le document');
+
+    if (!res.ok) {
+      const text = await res.text();
+      console.error('Erreur serveur lors de la mise à jour :', res.status, text);
+      throw new Error('Impossible de mettre à jour le document');
+    }
+
     return await res.json();
   },
 
-  /**
-   * Récupérer toutes les catégories de l'entreprise
-   */
+  // -----------------------------
+  // Récupérer toutes les catégories
+  // -----------------------------
   getCategories: async (): Promise<Category[]> => {
     const res = await fetch(`${API_BASE_URL}/categories`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Impossible de récupérer les catégories');
