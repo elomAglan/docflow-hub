@@ -27,6 +27,7 @@ export interface Document {
   createdAt: string;
   updatedAt?: string;
   deletedAt?: string;
+  archivedAt?: string; // 🔹 Nouveau champ pour archivage
   size?: number;
   originalName?: string;
   mime?: string;
@@ -87,6 +88,20 @@ export const documentService = {
   getAll: async (): Promise<Document[]> => {
     const res = await fetch(`${API_BASE_URL}/documents`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Impossible de récupérer les documents');
+    const docs: Document[] = await res.json();
+    return docs.map(doc => ({
+      ...doc,
+      url: doc.url?.startsWith('http') ? doc.url : `${API_BASE_URL}${doc.url}`,
+      previewUrl: doc.previewUrl?.startsWith('http') ? doc.previewUrl : doc.previewUrl ? `${API_BASE_URL}${doc.previewUrl}` : undefined,
+    }));
+  },
+
+  // -----------------------------
+  // Récupérer les documents archivés
+  // -----------------------------
+  findArchived: async (): Promise<Document[]> => {
+    const res = await fetch(`${API_BASE_URL}/documents/archived`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Impossible de récupérer les documents archivés');
     const docs: Document[] = await res.json();
     return docs.map(doc => ({
       ...doc,
@@ -183,6 +198,28 @@ export const documentService = {
     }
 
     return await res.json();
+  },
+
+  // -----------------------------
+  // Archiver un document
+  // -----------------------------
+  archive: async (id: string): Promise<void> => {
+    const res = await fetch(`${API_BASE_URL}/documents/${id}/archive`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Impossible d’archiver le document');
+  },
+
+  // -----------------------------
+  // Restaurer depuis l’archive
+  // -----------------------------
+  restoreArchive: async (id: string): Promise<void> => {
+    const res = await fetch(`${API_BASE_URL}/documents/${id}/restore-archive`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) throw new Error('Impossible de restaurer le document depuis l’archive');
   },
 
   // -----------------------------

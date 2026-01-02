@@ -15,7 +15,8 @@ import { Topbar } from "@/components/layout/Topbar";
 import Dashboard from "./pages/Dashboard";
 import Documents from "./pages/Documents";
 import DocumentDetail from "./pages/DocumentDetail";
-import PrivateSpace from "./pages/PrivateSpace.tsx"; 
+import PrivateSpace from "./pages/PrivateSpace"; 
+import Archives from "./pages/Archives"; // 🔹 Ajout de l'import Archives
 import Categories from "./pages/Categories";
 import CategoryDetail from "./pages/CategoryDetail";
 import Upload from "./pages/Upload";
@@ -38,15 +39,22 @@ const queryClient = new QueryClient();
 const MainLayout = () => {
   const token = authService.getToken();
 
-  // Redirection vers login si non connecté (Protection de base)
+  // Redirection vers login si non connecté
   if (!token) return <Navigate to="/login" replace />;
 
   return (
-    <div className="flex min-h-screen w-full">
+    // ⚠️ CHANGEMENT ICI : h-screen et overflow-hidden pour bloquer le scroll global du navigateur
+    // Cela permet à tes tableaux (Documents, Archives) de gérer leur propre scroll interne.
+    <div className="flex h-screen w-full overflow-hidden bg-slate-50">
       <Sidebar />
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 h-full">
         <Topbar />
-        <main className="flex-1 bg-background p-6">
+        {/* 
+            ⚠️ J'ai retiré 'p-6' ici car tes pages (Documents, Archives) ont déjà leur propre padding.
+            Cela évite les doubles marges et assure que le layout prend toute la hauteur.
+            Si d'autres pages (ex: Dashboard) ont besoin de marge, ajoute 'p-6' directement dans ces pages.
+        */}
+        <main className="flex-1 overflow-auto"> 
           <Outlet />
         </main>
       </div>
@@ -71,12 +79,17 @@ const App = () => {
             {/* Routes Privées regroupées sous MainLayout */}
             <Route element={<MainLayout />}>
               <Route path="/" element={<Dashboard />} />
+              
               <Route path="/documents" element={<Documents />} />
               <Route path="/documents/:id" element={<DocumentDetail />} />
+              
+              <Route path="/archives" element={<Archives />} /> {/* 🔹 Nouvelle Route */}
               <Route path="/private-space" element={<PrivateSpace />} />
               <Route path="/trash" element={<Trash />} />
+              
               <Route path="/categories" element={<Categories />} />
               <Route path="/categories/:id" element={<CategoryDetail />} />
+              
               <Route path="/upload" element={<Upload />} />
               <Route path="/users" element={<Users />} />
               <Route path="/roles" element={<Roles />} />
