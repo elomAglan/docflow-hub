@@ -1,6 +1,6 @@
 import { authService } from './authService';
 
-// 🔹 Type des permissions (pour correspondre au Backend)
+// 🔹 Type des permissions
 export type Permission = 'read' | 'write' | 'delete' | 'manage_users' | 'manage_roles';
 
 // 🔹 Interface pour le Rôle
@@ -23,7 +23,11 @@ export interface User {
     name: string;
   } | null;
   createdAt: string;
-  isActive?: boolean; // ✅ AJOUTÉ : Pour savoir si l'utilisateur est actif ou non
+  isActive: boolean;
+  /**
+   * ✅ AJOUTÉ : État de l'accès à l'espace privé
+   */
+  hasPrivateSpaceAccess: boolean; 
 }
 
 // 🔹 Payloads (Données envoyées au serveur)
@@ -33,6 +37,8 @@ export interface CreateUserPayload {
   password?: string;
   roleId: number; 
   companyId?: string;
+  // Optionnel à la création
+  hasPrivateSpaceAccess?: boolean;
 }
 
 export interface UpdateUserPayload {
@@ -41,12 +47,16 @@ export interface UpdateUserPayload {
   password?: string;
   roleId?: number;
   companyId?: string;
-  isActive?: boolean; // ✅ AJOUTÉ : Pour pouvoir désactiver/réactiver un compte
+  isActive?: boolean;
+  /**
+   * ✅ AJOUTÉ : Pour permettre à l'admin d'activer/bloquer l'accès
+   */
+  hasPrivateSpaceAccess?: boolean;
 }
 
-const API_URL = 'http://localhost:3000';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
-// Centralisation de la configuration des headers pour éviter la répétition
+// Configuration des headers
 const getAuthHeaders = () => {
   const token = authService.getToken();
   if (!token) throw new Error('Session expirée ou token manquant');
@@ -57,7 +67,7 @@ const getAuthHeaders = () => {
 };
 
 export const usersService = {
-  // 🔹 Récupérer mon profil (celui de l'utilisateur connecté)
+  // 🔹 Récupérer mon profil
   getMe: async (): Promise<User> => {
     const res = await fetch(`${API_URL}/users/me`, {
       headers: getAuthHeaders(),
@@ -98,11 +108,11 @@ export const usersService = {
     return res.json();
   },
 
-  // 🔹 Mettre à jour un utilisateur (Admin ou Soi-même)
-  // Gère maintenant aussi le changement de statut (isActive)
+  /**
+   * 🔹 Mettre à jour un utilisateur (Admin ou Soi-même)
+   * Permet désormais de modifier 'isActive' et 'hasPrivateSpaceAccess'
+   */
   updateUser: async (id: string, data: UpdateUserPayload): Promise<User> => {
-    // Si on met à jour "soi-même", le backend utilise souvent /users/me
-    // mais votre contrôleur accepte aussi /users/:id. On utilise l'ID pour la polyvalence.
     const endpoint = id === 'me' ? `${API_URL}/users/me` : `${API_URL}/users/${id}`;
     
     const res = await fetch(endpoint, {
@@ -127,8 +137,6 @@ export const usersService = {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      // On propage l'erreur avec le statut pour pouvoir la gérer dans le composant React
-      // (ex: détecter l'erreur 409 Conflict si des documents existent)
       const error: any = new Error(err.message || 'Erreur lors de la suppression');
       error.status = res.status; 
       throw error;
@@ -136,9 +144,9 @@ export const usersService = {
     return res.json();
   },
 
-  // 🔹 Changer son propre mot de passe (Correction de l'endpoint)
+  // 🔹 Changer son propre mot de passe
   changePassword: async (currentPassword: string, newPassword: string): Promise<{ message: string }> => {
-    const res = await fetch(`${API_URL}/users/me/password`, { // ✅ Match avec le @Patch('me/password') du contrôleur
+    const res = await fetch(`${API_URL}/users/me/password`, {
       method: 'PATCH',
       headers: getAuthHeaders(),
       body: JSON.stringify({ currentPassword, newPassword }),

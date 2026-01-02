@@ -19,14 +19,15 @@ export interface CreateRoleDto {
   permissions: Permission[];
 }
 
-// 🔹 DTO Mise à jour (Envoi - Champs optionnels pour la flexibilité)
+// 🔹 DTO Mise à jour (Envoi - Champs optionnels)
 export interface UpdateRoleDto {
   name?: string;
   description?: string;
   permissions?: Permission[];
 }
 
-const API_URL = 'http://localhost:3000';
+// Utilisation de la variable d'environnement ou fallback sur localhost
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 // Helper pour les headers d'authentification
 const getAuthHeaders = () => {
@@ -54,7 +55,7 @@ export const rolesService = {
     return res.json();
   },
 
-  // Alias pour compatibilité si utilisé ailleurs
+  // Alias pour compatibilité
   getAllRoles: async (): Promise<Role[]> => {
     return rolesService.getRoles();
   },
@@ -75,10 +76,10 @@ export const rolesService = {
     return res.json();
   },
 
-  // 🔹 C'est ici la correction principale : updateRole au lieu de updatePermissions
+  // 🔹 CORRECTION MAJEURE ICI : Utilisation de PATCH au lieu de PUT
   updateRole: async (roleId: string | number, data: UpdateRoleDto): Promise<Role> => {
     const res = await fetch(`${API_URL}/roles/${roleId}`, {
-      method: 'PUT', // Utiliser PUT pour une mise à jour globale (Nom + Desc + Perms)
+      method: 'PATCH', // ✅ PATCH correspond à votre contrôleur NestJS @Patch(':id')
       headers: getAuthHeaders(),
       body: JSON.stringify(data),
     });
