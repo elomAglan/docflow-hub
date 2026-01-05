@@ -27,8 +27,7 @@ import { authService } from "@/services/authService";
 import { rolesService, Role, Permission } from "@/services/roles.service";
 
 // 🔹 Permissions possibles
-const ALL_PERMISSIONS: Permission[] = ['upload', 'view', 'delete', 'download'];
-
+const ALL_PERMISSIONS: Permission[] = ['upload', 'view', 'delete', 'download', 'archive'];
 // ==========================================
 // 🔹 COMPOSANT: Formulaire Création / Edition
 // ==========================================

@@ -1,7 +1,7 @@
 import { authService } from './authService';
 
-// 🔹 Types de permissions
-export type Permission = 'upload' | 'delete' | 'view' | 'download';
+// 🔹 Types de permissions (ajout de 'archive')
+export type Permission = 'upload' | 'delete' | 'view' | 'download' | 'archive';
 
 // 🔹 Interface du Rôle (Réception)
 export interface Role {
@@ -15,7 +15,7 @@ export interface Role {
 // 🔹 DTO Création (Envoi)
 export interface CreateRoleDto {
   name: string;
-  description: string;
+  description?: string;
   permissions: Permission[];
 }
 
@@ -40,7 +40,7 @@ const getAuthHeaders = () => {
 };
 
 export const rolesService = {
-  // Récupérer les rôles
+  // 🔹 Récupérer tous les rôles
   getRoles: async (): Promise<Role[]> => {
     const res = await fetch(`${API_URL}/roles`, {
       method: 'GET',
@@ -49,7 +49,7 @@ export const rolesService = {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Erreur lors de la récupération des rôles');
+      throw new Error(err?.message || 'Erreur lors de la récupération des rôles');
     }
 
     return res.json();
@@ -60,7 +60,7 @@ export const rolesService = {
     return rolesService.getRoles();
   },
 
-  // Créer un rôle
+  // 🔹 Créer un rôle
   createRole: async (data: CreateRoleDto): Promise<Role> => {
     const res = await fetch(`${API_URL}/roles`, {
       method: 'POST',
@@ -70,29 +70,29 @@ export const rolesService = {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Erreur lors de la création du rôle');
+      throw new Error(err?.message || 'Erreur lors de la création du rôle');
     }
 
     return res.json();
   },
 
-  // 🔹 CORRECTION MAJEURE ICI : Utilisation de PATCH au lieu de PUT
+  // 🔹 Mettre à jour un rôle
   updateRole: async (roleId: string | number, data: UpdateRoleDto): Promise<Role> => {
     const res = await fetch(`${API_URL}/roles/${roleId}`, {
-      method: 'PATCH', // ✅ PATCH correspond à votre contrôleur NestJS @Patch(':id')
+      method: 'PATCH', // ✅ correspond à @Patch(':id') dans NestJS
       headers: getAuthHeaders(),
       body: JSON.stringify(data),
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Erreur lors de la mise à jour du rôle');
+      throw new Error(err?.message || 'Erreur lors de la mise à jour du rôle');
     }
 
     return res.json();
   },
 
-  // Supprimer un rôle
+  // 🔹 Supprimer un rôle
   deleteRole: async (roleId: string | number): Promise<void> => {
     const res = await fetch(`${API_URL}/roles/${roleId}`, {
       method: 'DELETE',
@@ -101,7 +101,7 @@ export const rolesService = {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Erreur lors de la suppression du rôle');
+      throw new Error(err?.message || 'Erreur lors de la suppression du rôle');
     }
-  }
+  },
 };
