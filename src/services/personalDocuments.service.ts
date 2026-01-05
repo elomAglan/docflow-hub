@@ -37,10 +37,6 @@ export interface UploadDocumentParams {
 
 // --- UTILITAIRES EXPORTÉS ---
 
-/**
- * ✅ Fonction exportée pour l'UI (utilisée dans PrivateSpace.tsx)
- * Permet de récupérer l'icône PNG correspondante à l'extension
- */
 export const getFileIcon = (fileName: string): string => {
   if (!fileName) return '/png/file.png';
   const ext = fileName.split('.').pop()?.toLowerCase() || '';
@@ -77,7 +73,22 @@ export const personalDocumentsService = {
   },
 
   /**
-   * Télécharger un fichier
+   * ✅ RÉCUPÉRER LE BLOB (Pour la prévisualisation)
+   * Cette méthode est cruciale pour l'affichage dans le modal sans forcer le téléchargement
+   */
+  getFileBlob: async (id: string, token: string): Promise<Blob> => {
+    const res = await axios.get<Blob>(
+      `${API_BASE}/me/documents/${id}/download`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        responseType: "blob",
+      }
+    );
+    return res.data;
+  },
+
+  /**
+   * Télécharger un fichier (Action de téléchargement classique)
    */
   download: async (id: string, token: string, filename?: string): Promise<void> => {
     const res = await axios.get<Blob>(

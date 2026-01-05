@@ -10,7 +10,9 @@ import {
   X,
   CheckCircle2,
   Calendar,
-  HardDrive
+  HardDrive,
+  Eye, // Ajouté
+  AlertCircle // Ajouté
 } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
@@ -48,8 +50,12 @@ const PrivateSpace: React.FC = () => {
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [loading, setLoading] = useState(true);
   
-  // Modals (Plus de filterModalOpen)
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
+
+  // --- ÉTATS PRÉVISUALISATION ---
+  const [previewDoc, setPreviewDoc] = useState<DocumentItem | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
 
   // Upload States
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -57,7 +63,7 @@ const PrivateSpace: React.FC = () => {
   const [description, setDescription] = useState("");
   const [isUploading, setIsUploading] = useState(false);
 
-  // Filter States (Directs)
+  // Filter States
   const [searchTerm, setSearchTerm] = useState("");
   const [filterCategory, setFilterCategory] = useState("");
   const [filterDateFrom, setFilterDateFrom] = useState("");
@@ -67,26 +73,46 @@ const PrivateSpace: React.FC = () => {
 
   const token = localStorage.getItem("token") || "";
 
-  /* ======================= FILTRAGE COMPLET ======================= */
+  /* ======================= LOGIQUE PRÉVISUALISATION ======================= */
+  const handleOpenPreview = async (doc: DocumentItem) => {
+    setPreviewDoc(doc);
+    setIsPreviewLoading(true);
+    try {
+      // On utilise la méthode download du service pour récupérer le blob
+      const blob = await personalDocumentsService.getFileBlob(doc.id, token);
+      const url = window.URL.createObjectURL(blob);
+      if (previewUrl) window.URL.revokeObjectURL(previewUrl);
+      setPreviewUrl(url);
+    } catch (err) {
+      toast.error("Impossible de charger l'aperçu");
+      setPreviewDoc(null);
+    } finally {
+      setIsPreviewLoading(false);
+    }
+  };
+
+  const closePreview = () => {
+    if (previewUrl) window.URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    setPreviewDoc(null);
+  };
+
+  /* ======================= FILTRAGE ======================= */
   const filteredDocs = useMemo(() => {
     return docs.filter((doc) => {
       const search = searchTerm.toLowerCase();
       const matchesSearch = !searchTerm || 
         doc.originalName?.toLowerCase().includes(search) ||
         doc.description?.toLowerCase().includes(search);
-
       const matchesCategory = !filterCategory || doc.category === filterCategory;
-
       const docTime = new Date(doc.createdAt).getTime();
       const from = filterDateFrom ? new Date(filterDateFrom).getTime() : null;
       const to = filterDateTo ? new Date(filterDateTo).getTime() : null;
       const matchesDate = (!from || docTime >= from) && (!to || docTime <= to);
-
       const matchesSize = !filterSize ||
         (filterSize === "small" && doc.size < 1_000_000) ||
         (filterSize === "medium" && doc.size >= 1_000_000 && doc.size < 10_000_000) ||
         (filterSize === "large" && doc.size >= 10_000_000);
-
       return matchesSearch && matchesCategory && matchesDate && matchesSize;
     });
   }, [docs, searchTerm, filterCategory, filterDateFrom, filterDateTo, filterSize]);
@@ -99,7 +125,6 @@ const PrivateSpace: React.FC = () => {
     setFilterDateFrom("");
     setFilterDateTo("");
     setFilterSize("");
-    toast.info("Filtres réinitialisés");
   };
 
   /* ======================= ACTIONS ======================= */
@@ -111,7 +136,10 @@ const PrivateSpace: React.FC = () => {
     } catch { toast.error("Erreur de chargement"); } finally { setLoading(false); }
   };
 
-  useEffect(() => { if (token) fetchDocs(); }, [token]);
+  useEffect(() => { 
+    if (token) fetchDocs(); 
+    return () => { if (previewUrl) window.URL.revokeObjectURL(previewUrl); };
+  }, [token]);
 
   const toggleSelectAll = () => {
     setSelectedIds(selectedIds.length === filteredDocs.length ? [] : filteredDocs.map(d => d.id));
@@ -124,11 +152,10 @@ const PrivateSpace: React.FC = () => {
       toast.success("Suppression réussie");
       setSelectedIds([]);
       fetchDocs();
-    } catch { toast.error("Erreur de suppression groupée"); }
+    } catch { toast.error("Erreur de suppression"); }
   };
 
   const handleBulkDownload = async () => {
-    toast.info(`Préparation de ${selectedIds.length} téléchargements...`);
     const selectedItems = docs.filter(d => selectedIds.includes(d.id));
     for (const item of selectedItems) {
       await personalDocumentsService.download(item.id, token, item.originalName);
@@ -162,8 +189,8 @@ const PrivateSpace: React.FC = () => {
       <div className="flex justify-between items-center mb-6 shrink-0">
         <div>
             <h1 className="text-3xl font-bold flex items-center gap-3 text-slate-800">
-            <Lock className="text-blue-600 w-8 h-8" />
-            Espace privé
+              <Lock className="text-blue-600 w-8 h-8" />
+              Espace privé
             </h1>
             <p className="text-slate-500 text-sm mt-1">Gérez vos documents confidentiels en toute sécurité.</p>
         </div>
@@ -172,10 +199,8 @@ const PrivateSpace: React.FC = () => {
         </Button>
       </div>
 
-      {/* TOOLBAR AVANCÉE (REMPLACE LE MODAL) */}
+      {/* TOOLBAR */}
       <div className="space-y-3 mb-4 shrink-0 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
-        
-        {/* Ligne 1 : Inputs principaux */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="relative">
             <Search className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
@@ -186,36 +211,17 @@ const PrivateSpace: React.FC = () => {
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
-          
           <div className="relative">
             <Calendar className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
-            <Input 
-                type="date" 
-                placeholder="Du..." 
-                className="pl-10 bg-white border-slate-200" 
-                value={filterDateFrom} 
-                onChange={(e) => setFilterDateFrom(e.target.value)}
-            />
+            <Input type="date" className="pl-10 bg-white border-slate-200" value={filterDateFrom} onChange={(e) => setFilterDateFrom(e.target.value)} />
           </div>
-
           <div className="relative">
             <Calendar className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
-            <Input 
-                type="date" 
-                placeholder="Au..." 
-                className="pl-10 bg-white border-slate-200" 
-                value={filterDateTo} 
-                onChange={(e) => setFilterDateTo(e.target.value)}
-            />
+            <Input type="date" className="pl-10 bg-white border-slate-200" value={filterDateTo} onChange={(e) => setFilterDateTo(e.target.value)} />
           </div>
-
           <div className="relative">
             <HardDrive className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
-            <select 
-                className="w-full h-10 border border-slate-200 rounded-md pl-10 pr-3 bg-white text-sm outline-none focus:ring-2 focus:ring-blue-500/20" 
-                value={filterSize} 
-                onChange={(e) => setFilterSize(e.target.value as any)}
-            >
+            <select className="w-full h-10 border border-slate-200 rounded-md pl-10 bg-white text-sm outline-none" value={filterSize} onChange={(e) => setFilterSize(e.target.value as any)}>
                 <option value="">Toutes les tailles</option>
                 <option value="small">Petit (&lt; 1 Mo)</option>
                 <option value="medium">Moyen (1-10 Mo)</option>
@@ -224,18 +230,12 @@ const PrivateSpace: React.FC = () => {
           </div>
         </div>
 
-        {/* Ligne 2 : Catégorie & Actions */}
         <div className="flex items-center justify-between border-t border-slate-200/60 pt-3 gap-4">
             <div className="flex items-center gap-2 flex-1">
-                <select 
-                    className="h-9 rounded-md border border-slate-200 bg-white px-3 text-sm min-w-[200px] outline-none focus:ring-2 focus:ring-blue-500/20" 
-                    value={filterCategory} 
-                    onChange={(e) => setFilterCategory(e.target.value)}
-                >
+                <select className="h-9 rounded-md border border-slate-200 bg-white px-3 text-sm min-w-[200px]" value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
                     <option value="">Toutes les catégories</option>
                     {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
-
                 {hasActiveFilters && (
                     <Button variant="ghost" size="sm" onClick={resetFilters} className="h-9 text-blue-600 hover:bg-blue-50">
                         <X className="w-4 h-4 mr-1" /> Effacer
@@ -243,34 +243,26 @@ const PrivateSpace: React.FC = () => {
                 )}
             </div>
 
-            {/* Actions de masse */}
             <div className="flex items-center gap-2">
                 {selectedIds.length > 0 && (
-                    <div className="flex items-center gap-2 bg-white p-1 px-3 rounded-lg border border-blue-200 shadow-sm animate-in fade-in zoom-in-95">
+                    <div className="flex items-center gap-2 bg-white p-1 px-3 rounded-lg border border-blue-200 shadow-sm">
                     <span className="text-xs font-bold text-slate-600 pr-2 border-r border-slate-200">{selectedIds.length} sélectionné(s)</span>
-                    <Button size="sm" variant="ghost" onClick={handleBulkDownload} className="h-7 text-blue-600 hover:text-blue-700 hover:bg-blue-50">
-                        <Download className="w-3.5 h-3.5 mr-1" /> DL
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={handleBulkDelete} className="h-7 text-red-600 hover:text-red-700 hover:bg-red-50">
-                        <Trash2 className="w-3.5 h-3.5 mr-1" /> Suppr.
-                    </Button>
+                    <Button size="sm" variant="ghost" onClick={handleBulkDownload} className="h-7 text-blue-600 hover:bg-blue-50"><Download className="w-3.5 h-3.5 mr-1" /> DL</Button>
+                    <Button size="sm" variant="ghost" onClick={handleBulkDelete} className="h-7 text-red-600 hover:bg-red-50"><Trash2 className="w-3.5 h-3.5 mr-1" /> Suppr.</Button>
                     </div>
                 )}
             </div>
         </div>
       </div>
 
-      {/* TABLEAU AVEC SCROLL INTERNE */}
+      {/* TABLEAU */}
       <div className="flex-1 border border-slate-200 rounded-xl bg-white shadow-sm overflow-hidden flex flex-col">
-        <div className="overflow-y-auto flex-1 scrollbar-thin scrollbar-thumb-slate-200">
+        <div className="overflow-y-auto flex-1">
           <table className="w-full text-sm border-separate border-spacing-0">
-            <thead className="sticky top-0 z-20 bg-slate-50 shadow-[0_1px_0_rgba(0,0,0,0.05)]">
+            <thead className="sticky top-0 z-20 bg-slate-50 shadow-sm">
               <tr>
-                <th className="p-4 w-12 border-b">
-                  <Checkbox 
-                    checked={filteredDocs.length > 0 && selectedIds.length === filteredDocs.length}
-                    onCheckedChange={toggleSelectAll}
-                  />
+                <th className="p-4 w-12 border-b text-center">
+                  <Checkbox checked={filteredDocs.length > 0 && selectedIds.length === filteredDocs.length} onCheckedChange={toggleSelectAll} />
                 </th>
                 <th className="p-4 text-left font-semibold text-slate-600 border-b">Nom du document</th>
                 <th className="p-4 text-center font-semibold text-slate-600 border-b">Catégorie</th>
@@ -285,14 +277,11 @@ const PrivateSpace: React.FC = () => {
                 filteredDocs.map((doc) => (
                   <tr key={doc.id} className={`group hover:bg-slate-50/80 transition-colors ${selectedIds.includes(doc.id) ? 'bg-blue-50/40' : ''}`}>
                     <td className="p-4 text-center">
-                      <Checkbox 
-                        checked={selectedIds.includes(doc.id)}
-                        onCheckedChange={() => setSelectedIds(prev => prev.includes(doc.id) ? prev.filter(id => id !== doc.id) : [...prev, doc.id])}
-                      />
+                      <Checkbox checked={selectedIds.includes(doc.id)} onCheckedChange={() => setSelectedIds(prev => prev.includes(doc.id) ? prev.filter(id => id !== doc.id) : [...prev, doc.id])} />
                     </td>
                     <td className="p-4">
                       <div className="flex items-center gap-3">
-                        <div className="shrink-0"><img src={getFileIcon(doc.originalName)} className="w-9 h-9 object-contain" alt="icon" /></div>
+                        <img src={getFileIcon(doc.originalName)} className="w-9 h-9 object-contain" alt="icon" />
                         <div className="flex flex-col min-w-0">
                             <span className="font-medium text-slate-700 truncate max-w-[250px] lg:max-w-[400px]">{doc.originalName}</span>
                             {doc.description && <span className="text-[11px] text-slate-400 truncate max-w-[250px]">{doc.description}</span>}
@@ -304,52 +293,121 @@ const PrivateSpace: React.FC = () => {
                     </td>
                     <td className="p-4 text-center text-slate-500 font-mono text-xs">{formatSize(doc.size)}</td>
                     <td className="p-4 text-right pr-6">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button size="icon" variant="ghost" className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"><MoreVertical className="w-4 h-4" /></Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-48">
-                          <DropdownMenuItem onClick={() => personalDocumentsService.download(doc.id, token, doc.originalName)}>
-                            <Download className="w-4 h-4 mr-2" /> Télécharger
-                          </DropdownMenuItem>
-                          <DropdownMenuItem className="text-red-600 focus:bg-red-50 focus:text-red-600" onClick={() => { if(confirm("Supprimer ce document ?")) { personalDocumentsService.remove(doc.id, token); fetchDocs(); }}}>
-                            <Trash2 className="w-4 h-4 mr-2" /> Supprimer
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      <div className="flex justify-end items-center gap-1">
+
+
+
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="icon" variant="ghost" className="h-8 w-8 text-slate-500 hover:text-blue-600">
+          <MoreVertical className="w-4 h-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      
+      <DropdownMenuContent align="end" className="w-48">
+        {/* OPTION APERÇU AJOUTÉE ICI */}
+        <DropdownMenuItem onClick={() => handleOpenPreview(doc)} className="text-blue-600 focus:text-blue-700 focus:bg-blue-50">
+          <Eye className="w-4 h-4 mr-2" /> Aperçu
+        </DropdownMenuItem>
+        
+        <DropdownMenuItem onClick={() => personalDocumentsService.download(doc.id, token, doc.originalName)}>
+          <Download className="w-4 h-4 mr-2" /> Télécharger
+        </DropdownMenuItem>
+        
+        <DropdownMenuItem 
+          className="text-red-600 focus:bg-red-50 focus:text-red-600" 
+          onClick={() => { 
+            if(confirm("Supprimer ce document ?")) { 
+              personalDocumentsService.remove(doc.id, token); 
+              fetchDocs(); 
+            }
+          }}
+        >
+          <Trash2 className="w-4 h-4 mr-2" /> Supprimer
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+
+
+                      </div>
                     </td>
                   </tr>
                 ))
               ) : (
-                <tr>
-                    <td colSpan={5} className="py-40 text-center">
-                        <div className="flex flex-col items-center text-slate-400 gap-2">
-                            <Search className="w-10 h-10 opacity-20" />
-                            <p className="text-lg font-medium">Aucun résultat</p>
-                            <Button variant="link" onClick={resetFilters}>Effacer les filtres</Button>
-                        </div>
-                    </td>
-                </tr>
+                <tr><td colSpan={5} className="py-40 text-center text-slate-400 font-medium">Aucun résultat</td></tr>
               )}
             </tbody>
           </table>
         </div>
-        
-        {/* FOOTER FIXE DU TABLEAU */}
         <div className="px-6 py-3 bg-slate-50 border-t text-xs text-slate-500 flex justify-between items-center shrink-0">
-          <div className="flex gap-4">
-            <span>Total: <strong>{docs.length}</strong> documents</span>
-            <span>Filtrés: <strong>{filteredDocs.length}</strong></span>
-          </div>
-          {selectedIds.length > 0 && (
-            <span className="text-blue-600 font-medium flex items-center gap-1">
-                <CheckCircle2 className="w-3 h-3" /> {selectedIds.length} éléments sélectionnés
-            </span>
-          )}
+          <span>Total: <strong>{docs.length}</strong> documents</span>
+          {selectedIds.length > 0 && <span className="text-blue-600 font-medium">{selectedIds.length} sélectionnés</span>}
         </div>
       </div>
 
-      {/* MODAL UPLOAD (Reste la même) */}
+      {/* ================= MODAL PRÉVISUALISATION ================= */}
+      {previewDoc && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[100] p-4 animate-in fade-in duration-300">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl h-[92vh] flex flex-col overflow-hidden">
+            <div className="flex justify-between items-center p-4 border-b bg-slate-50/80">
+              <div className="flex items-center gap-3">
+                <img src={getFileIcon(previewDoc.originalName)} className="w-7 h-7" alt="" />
+                <div>
+                  <h3 className="font-bold text-slate-800 leading-none mb-1">{previewDoc.originalName}</h3>
+                  <p className="text-[10px] text-slate-500 uppercase tracking-wider">{previewDoc.category}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" className="h-9" onClick={() => personalDocumentsService.download(previewDoc.id, token, previewDoc.originalName)}>
+                  <Download className="w-4 h-4 mr-2" /> Télécharger
+                </Button>
+                <Button variant="secondary" size="icon" className="rounded-full h-9 w-9" onClick={closePreview}>
+                  <X className="w-5 h-5" />
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex-1 bg-slate-200 relative overflow-hidden">
+              {isPreviewLoading ? (
+                <div className="h-full flex flex-col items-center justify-center bg-white gap-3">
+                  <Loader2 className="w-10 h-10 animate-spin text-blue-600" />
+                  <p className="text-sm font-medium text-slate-400">Déchiffrement sécurisé...</p>
+                </div>
+              ) : previewUrl ? (
+                (() => {
+                  const ext = previewDoc.originalName?.split('.').pop()?.toLowerCase() || '';
+                  if (['jpg', 'jpeg', 'png', 'webp', 'svg'].includes(ext)) {
+                    return (
+                      <div className="h-full flex items-center justify-center p-8">
+                        <img src={previewUrl} className="max-w-full max-h-full object-contain shadow-2xl bg-white rounded-sm" alt="Aperçu" />
+                      </div>
+                    );
+                  }
+                  if (ext === 'pdf') {
+                    return <iframe src={`${previewUrl}#toolbar=0`} className="w-full h-full border-none" />;
+                  }
+                  return (
+                    <div className="h-full flex flex-col items-center justify-center bg-white p-8 text-center">
+                      <div className="bg-amber-50 p-6 rounded-full mb-4">
+                        <AlertCircle className="w-14 h-14 text-amber-500" />
+                      </div>
+                      <h4 className="text-xl font-bold text-slate-800">Aperçu indisponible</h4>
+                      <p className="text-slate-500 max-w-sm mt-2 mb-8">
+                        Le format <strong>.{ext}</strong> ne peut pas être visualisé directement. Veuillez télécharger le document pour le consulter.
+                      </p>
+                      <Button onClick={() => personalDocumentsService.download(previewDoc.id, token, previewDoc.originalName)} className="bg-blue-600 px-8">
+                        Télécharger maintenant
+                      </Button>
+                    </div>
+                  );
+                })()
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL UPLOAD */}
       <Dialog open={uploadModalOpen} onOpenChange={setUploadModalOpen}>
         <DialogContent>
           <DialogHeader><DialogTitle>Nouveau document</DialogTitle></DialogHeader>
@@ -361,7 +419,7 @@ const PrivateSpace: React.FC = () => {
                     <span className="text-sm font-medium">{selectedFiles.length > 0 ? `${selectedFiles.length} fichiers sélectionnés` : "Cliquez pour choisir vos fichiers"}</span>
                 </label>
             </div>
-            <select className="w-full h-10 border border-slate-200 rounded-md px-3" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <select className="w-full h-10 border border-slate-200 rounded-md px-3 text-sm" value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="">Sélectionner une catégorie...</option>
               {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
@@ -370,8 +428,7 @@ const PrivateSpace: React.FC = () => {
           <DialogFooter>
             <Button variant="ghost" onClick={() => setUploadModalOpen(false)}>Annuler</Button>
             <Button onClick={handleUpload} disabled={isUploading || !selectedFiles.length} className="bg-blue-600 hover:bg-blue-700">
-              {isUploading ? <Loader2 className="animate-spin w-4 h-4 mr-2" /> : null}
-              {isUploading ? "Envoi en cours..." : "Uploader maintenant"}
+              {isUploading ? <Loader2 className="animate-spin w-4 h-4 mr-2" /> : "Uploader"}
             </Button>
           </DialogFooter>
         </DialogContent>
