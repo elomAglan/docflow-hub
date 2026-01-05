@@ -154,7 +154,7 @@ export const documentService = {
   },
 
   // -----------------------------
-  // Restaurer un document
+  // Restaurer un document (depuis la corbeille)
   // -----------------------------
   restore: async (id: string): Promise<void> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}/restore`, {
@@ -176,24 +176,16 @@ export const documentService = {
   },
 
   // -----------------------------
-  // Mettre à jour un document
+  // Mettre à jour un document (Données uniquement)
   // -----------------------------
   update: async (id: string, payload: UpdateDocumentPayload): Promise<Document> => {
-    const token = getAuthToken();
-    if (!token) throw new Error('Token manquant ou expiré.');
-
     const res = await fetch(`${API_BASE_URL}/documents/${id}`, {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`,
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     });
 
     if (!res.ok) {
-      const text = await res.text();
-      console.error('Erreur serveur lors de la mise à jour :', res.status, text);
       throw new Error('Impossible de mettre à jour le document');
     }
 
@@ -202,6 +194,7 @@ export const documentService = {
 
   // -----------------------------
   // Archiver un document
+  // ✅ Utilise l'endpoint spécifique pour éviter le log "UPDATE"
   // -----------------------------
   archive: async (id: string): Promise<void> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}/archive`, {
@@ -213,6 +206,7 @@ export const documentService = {
 
   // -----------------------------
   // Restaurer depuis l’archive
+  // ✅ Utilise l'endpoint spécifique pour un log "RESTORE" propre
   // -----------------------------
   restoreArchive: async (id: string): Promise<void> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}/restore-archive`, {

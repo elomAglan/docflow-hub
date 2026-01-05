@@ -24,8 +24,6 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
-
-// ✅ Import correct
 import { AuditService, AuditLog } from '@/services/audit.service';
 
 export default function Audit() {
@@ -49,7 +47,6 @@ export default function Audit() {
         limit: LIMIT,
       });
 
-      // Axios renvoie directement data
       setLogs(response.data);
       setTotal(response.meta.total);
     } catch (error: any) {
@@ -66,15 +63,28 @@ export default function Audit() {
   // ------------------------------------------
   // 2. Helpers d'affichage (Badges & Icones)
   // ------------------------------------------
-  const getActionBadge = (action: string) => {
+  const getActionBadge = (action: string, archived?: boolean) => {
+    if (archived) {
+      return <Badge className="bg-gray-200 text-gray-800 border-gray-300">Archivé</Badge>;
+    }
+
     switch (action) {
-      case 'CREATE': return <Badge className="bg-green-500/10 text-green-600 border-green-200 hover:bg-green-500/20">Création</Badge>;
-      case 'DELETE': return <Badge variant="destructive" className="bg-red-500/10 text-red-600 border-red-200 hover:bg-red-500/20 border">Suppression</Badge>;
-      case 'UPDATE': return <Badge className="bg-blue-500/10 text-blue-600 border-blue-200 hover:bg-blue-500/20">Modification</Badge>;
-      case 'LOGIN': return <Badge variant="outline">Connexion</Badge>;
-      case 'DOWNLOAD': return <Badge className="bg-purple-500/10 text-purple-600 border-purple-200 hover:bg-purple-500/20">Téléchargement</Badge>;
-      case 'VIEW': return <Badge variant="secondary">Consultation</Badge>;
-      default: return <Badge variant="secondary">{action}</Badge>;
+      case 'CREATE':
+        return <Badge className="bg-green-500/10 text-green-600 border-green-200 hover:bg-green-500/20">Création</Badge>;
+      case 'DELETE':
+        return <Badge variant="destructive" className="bg-red-500/10 text-red-600 border-red-200 hover:bg-red-500/20 border">Suppression</Badge>;
+      case 'UPDATE':
+        return <Badge className="bg-blue-500/10 text-blue-600 border-blue-200 hover:bg-blue-500/20">Modification</Badge>;
+      case 'LOGIN':
+        return <Badge variant="outline">Connexion</Badge>;
+      case 'DOWNLOAD':
+        return <Badge className="bg-purple-500/10 text-purple-600 border-purple-200 hover:bg-purple-500/20">Téléchargement</Badge>;
+      case 'VIEW':
+        return <Badge variant="secondary">Consultation</Badge>;
+      case 'ARCHIVE':
+        return <Badge className="bg-gray-200 text-gray-800 border-gray-300">Archivé</Badge>;
+      default:
+        return <Badge variant="secondary">{action}</Badge>;
     }
   };
 
@@ -95,9 +105,9 @@ export default function Audit() {
     const targetName = log.documentName || log.categoryName || '';
 
     return (
-      log.userName.toLowerCase().includes(search) || 
+      (log.userName || '').toLowerCase().includes(search) || 
       targetName.toLowerCase().includes(search) ||
-      log.action.toLowerCase().includes(search)
+      (log.action || '').toLowerCase().includes(search)
     );
   });
 
@@ -175,7 +185,7 @@ export default function Audit() {
                           <div className="flex flex-col">
                             <span className="font-medium text-sm flex items-center gap-1.5">
                               {getSeverityIcon(log.severity)}
-                              {log.userName}
+                              {log.userName || 'Système'}
                             </span>
                             <span className="text-[10px] text-muted-foreground uppercase tracking-wider pl-6">
                               {log.userRole || 'Utilisateur'}
@@ -183,7 +193,7 @@ export default function Audit() {
                           </div>
                         </TableCell>
                         
-                        <TableCell>{getActionBadge(log.action)}</TableCell>
+                        <TableCell>{getActionBadge(log.action, log.archived)}</TableCell>
                         
                         <TableCell className="max-w-[200px] truncate font-medium text-sm">
                           {log.documentName ? (
