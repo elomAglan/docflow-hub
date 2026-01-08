@@ -5,7 +5,7 @@ import axios from "axios";
 // Axios Instance
 // -----------------------------
 const api = axios.create({
-  baseURL: "http://localhost:3000", // ton backend NestJS
+  baseURL: "http://localhost:3000",
   headers: {
     "Content-Type": "application/json",
   },
@@ -26,7 +26,6 @@ api.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       console.error("401 Unauthorized - Token manquant ou expiré");
-      // Exemple : window.location.href = "/login";
     }
     return Promise.reject(error);
   }
@@ -42,7 +41,7 @@ export enum AuditAction {
   DOWNLOAD = "DOWNLOAD",
   VIEW = "VIEW",
   LOGIN = "LOGIN",
-  ARCHIVE = "ARCHIVE", // ← ajouté pour l’archivage
+  ARCHIVE = "ARCHIVE",
 }
 
 export enum AuditSeverity {
@@ -76,7 +75,7 @@ export interface AuditFilters {
   documentId?: string;
   startDate?: string;
   endDate?: string;
-  archived?: boolean; // ← filtrage par archivage
+  archived?: boolean;
 }
 
 export interface AuditResponse {
@@ -113,15 +112,15 @@ export const AuditService = {
   /**
    * Récupère les logs d’un document spécifique
    */
-  getByDocument: (documentId: string, archived?: boolean) => {
-    return AuditService.getAll({ documentId, page: 1, limit: 50, archived });
+  getByDocument: (documentId: string, page = 1, limit = 50, archived?: boolean) => {
+    return AuditService.getAll({ documentId, page, limit, archived });
   },
 
   /**
    * Récupère les logs d’un utilisateur spécifique
    */
-  getByUser: (userId: string, archived?: boolean) => {
-    return AuditService.getAll({ userId, page: 1, limit: 50, archived });
+  getByUser: (userId: string, page = 1, limit = 50, archived?: boolean) => {
+    return AuditService.getAll({ userId, page, limit, archived });
   },
 
   /**
@@ -138,3 +137,5 @@ export const AuditService = {
     return AuditService.getAll({ page, limit, archived: false });
   },
 };
+
+
