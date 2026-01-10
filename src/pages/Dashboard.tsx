@@ -16,6 +16,18 @@ import { DashboardService, DashboardResponse } from '@/services/Dashboard.servic
 import { AuditService, AuditLog } from '@/services/audit.service';
 import { authService } from '@/services/authService';
 
+/* =====================================================
+    UTILS
+===================================================== */
+const formatBytes = (bytes: number, decimals = 2) => {
+  if (!bytes) return '0 Octets';
+  const k = 1024;
+  const dm = decimals < 0 ? 0 : decimals;
+  const sizes = ['Octets', 'Ko', 'Mo', 'Go', 'To', 'Po'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
+};
+
 export default function Dashboard() {
   const navigate = useNavigate();
 
@@ -90,6 +102,11 @@ export default function Dashboard() {
 
   const { stats, recentDocuments } = dashboardData;
 
+  // Calcul du pourcentage pour la barre de progression
+  const storagePercentage = stats.storageLimit
+    ? Math.min((stats.storageUsed / stats.storageLimit) * 100, 100)
+    : 0;
+
   /* =====================================================
       RENDER
   ===================================================== */
@@ -106,7 +123,7 @@ export default function Dashboard() {
         }
       />
 
-      {/* ================= STATS ================= */}
+      {/* ================= STATS GRID ================= */}
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
         <StatsCard
           title="Total Documents"
@@ -119,12 +136,34 @@ export default function Dashboard() {
           icon={Upload}
           variant="success"
         />
-        <StatsCard
-          title="Stockage utilisé"
-          value={`${(stats.storageUsed / 1024 / 1024 / 1024).toFixed(2)} GB`}
-          icon={HardDrive}
-          variant="warning"
-        />
+
+        {/* Carte Stockage Personnalisée avec Barre de progression */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Stockage utilisé</CardTitle>
+            <HardDrive className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{formatBytes(stats.storageUsed)}</div>
+            <p className="text-xs text-muted-foreground mb-3">
+              sur {stats.storageLimit ? formatBytes(stats.storageLimit) : 'Illimité'}
+            </p>
+            
+            {/* Barre de progression */}
+            {stats.storageLimit && (
+              <div className="w-full h-2 bg-secondary rounded-full overflow-hidden">
+                <div 
+                  className={`h-full transition-all duration-500 ${
+                    storagePercentage > 90 ? 'bg-red-500' : 
+                    storagePercentage > 70 ? 'bg-yellow-500' : 'bg-blue-500'
+                  }`}
+                  style={{ width: `${storagePercentage}%` }}
+                />
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
         <StatsCard
           title="Utilisateurs actifs"
           value={stats.activeUsers}
@@ -163,7 +202,8 @@ export default function Dashboard() {
                     </p>
                     <p className="text-xs text-muted-foreground truncate">
                       Par {doc.owner?.name || doc.uploaderName || 'Inconnu'} •{' '}
-                      {new Date(doc.createdAt).toLocaleDateString('fr-FR')}
+                      {new Date(doc.createdAt).toLocaleDateString('fr-FR')} •{' '}
+                      {formatBytes(doc.size)}
                     </p>
                   </div>
                 </div>
