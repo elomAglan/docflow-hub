@@ -1,73 +1,81 @@
 // src/services/Dashboard.service.ts
 import axios from 'axios';
 
-// 🔹 Types pour les stats (cohérent avec ton backend)
+/* =====================================================
+    TYPES
+===================================================== */
+
 export interface DashboardStats {
   totalDocuments: number;
   recentUploads: number;
-  storageUsed: number; // en octets
+  storageUsed: number; // octets
   activeUsers: number;
 }
 
 export interface Owner {
   id: string;
-  name: string;
+  name?: string;
 }
 
 export interface DocumentItem {
   id: string;
-  title: string;
-  previewUrl?: string;
-  tags?: string[];
-  owner?: Owner;
+  originalName: string;
+  filename: string;
   createdAt: string;
-}
-
-export interface AuditEvent {
-  id: string;
-  action: string; // ex: "UPLOAD", "DOWNLOAD", etc.
-  actor: {
-    id: string;
-    name: string;
-  };
-  details: string;
-  timestamp: string;
+  owner?: Owner;
+  uploaderName?: string;
+  tags?: string[];
 }
 
 export interface DashboardResponse {
   stats: DashboardStats;
   recentDocuments: DocumentItem[];
-  recentActivity: AuditEvent[]; // 🔹 Activités récentes
 }
 
-// 🔹 URL de l’API
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+/* =====================================================
+    CONFIG
+===================================================== */
 
-// 🔹 Service Dashboard
+const API_BASE =
+  import.meta.env.VITE_API_URL || 'http://localhost:3000';
+
+/* =====================================================
+    SERVICE
+===================================================== */
+
 export const DashboardService = {
   /**
-   * Récupère les stats du dashboard pour une company
-   * Inclut documents récents + activités récentes
+   * Récupère les stats + documents récents d’une company
    */
-  async getCompanyDashboard(companyId: string): Promise<DashboardResponse> {
-    if (!companyId) throw new Error('companyId manquant');
+  async getCompanyDashboard(
+    companyId: string,
+  ): Promise<DashboardResponse> {
+    if (!companyId) {
+      throw new Error('companyId manquant');
+    }
 
     try {
-      const res = await axios.get<DashboardResponse>(`${API_BASE}/stats/company/${companyId}`, {
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token') || ''}`,
+      const res = await axios.get<DashboardResponse>(
+        `${API_BASE}/stats/company/${companyId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${
+              localStorage.getItem('token') || ''
+            }`,
+          },
         },
-      });
+      );
 
-      // Vérification simple
-      if (!res.data.stats || !res.data.recentDocuments || !res.data.recentActivity) {
-        throw new Error('Données du dashboard incomplètes');
+      if (!res.data?.stats || !res.data?.recentDocuments) {
+        throw new Error('Réponse dashboard invalide');
       }
 
       return res.data;
     } catch (err: any) {
-      console.error('Erreur en récupérant les stats du dashboard:', err.response?.data || err.message);
+      console.error(
+        'Erreur DashboardService:',
+        err.response?.data || err.message,
+      );
       throw err;
     }
   },
