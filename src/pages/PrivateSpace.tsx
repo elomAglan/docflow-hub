@@ -8,11 +8,10 @@ import {
   FilePlus,
   Loader2,
   X,
-  CheckCircle2,
   Calendar,
   HardDrive,
-  Eye, // Ajouté
-  AlertCircle // Ajouté
+  Eye,
+  AlertCircle
 } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
@@ -66,8 +65,10 @@ const PrivateSpace: React.FC = () => {
   // Filter States
   const [searchTerm, setSearchTerm] = useState("");
   const [filterCategory, setFilterCategory] = useState("");
-  const [filterDateFrom, setFilterDateFrom] = useState("");
-  const [filterDateTo, setFilterDateTo] = useState("");
+  
+  // MODIFICATION ICI : Une seule date au lieu de From/To
+  const [filterDate, setFilterDate] = useState(""); 
+  
   const [filterSize, setFilterSize] = useState<"" | "small" | "medium" | "large">("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -78,7 +79,6 @@ const PrivateSpace: React.FC = () => {
     setPreviewDoc(doc);
     setIsPreviewLoading(true);
     try {
-      // On utilise la méthode download du service pour récupérer le blob
       const blob = await personalDocumentsService.getFileBlob(doc.id, token);
       const url = window.URL.createObjectURL(blob);
       if (previewUrl) window.URL.revokeObjectURL(previewUrl);
@@ -100,30 +100,36 @@ const PrivateSpace: React.FC = () => {
   /* ======================= FILTRAGE ======================= */
   const filteredDocs = useMemo(() => {
     return docs.filter((doc) => {
+      // Filtre texte
       const search = searchTerm.toLowerCase();
       const matchesSearch = !searchTerm || 
         doc.originalName?.toLowerCase().includes(search) ||
         doc.description?.toLowerCase().includes(search);
+      
+      // Filtre catégorie
       const matchesCategory = !filterCategory || doc.category === filterCategory;
-      const docTime = new Date(doc.createdAt).getTime();
-      const from = filterDateFrom ? new Date(filterDateFrom).getTime() : null;
-      const to = filterDateTo ? new Date(filterDateTo).getTime() : null;
-      const matchesDate = (!from || docTime >= from) && (!to || docTime <= to);
+      
+      // MODIFICATION ICI : Filtre par date exacte (YYYY-MM-DD)
+      // On convertit la date du document (ISO) en format YYYY-MM-DD pour comparer
+      const docDateStr = new Date(doc.createdAt).toISOString().split('T')[0];
+      const matchesDate = !filterDate || docDateStr === filterDate;
+
+      // Filtre taille
       const matchesSize = !filterSize ||
         (filterSize === "small" && doc.size < 1_000_000) ||
         (filterSize === "medium" && doc.size >= 1_000_000 && doc.size < 10_000_000) ||
         (filterSize === "large" && doc.size >= 10_000_000);
+
       return matchesSearch && matchesCategory && matchesDate && matchesSize;
     });
-  }, [docs, searchTerm, filterCategory, filterDateFrom, filterDateTo, filterSize]);
+  }, [docs, searchTerm, filterCategory, filterDate, filterSize]);
 
-  const hasActiveFilters = searchTerm || filterCategory || filterDateFrom || filterDateTo || filterSize;
+  const hasActiveFilters = searchTerm || filterCategory || filterDate || filterSize;
 
   const resetFilters = () => {
     setSearchTerm("");
     setFilterCategory("");
-    setFilterDateFrom("");
-    setFilterDateTo("");
+    setFilterDate(""); // Reset de la date unique
     setFilterSize("");
   };
 
@@ -202,6 +208,8 @@ const PrivateSpace: React.FC = () => {
       {/* TOOLBAR */}
       <div className="space-y-3 mb-4 shrink-0 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+          
+          {/* Recherche Texte */}
           <div className="relative">
             <Search className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
             <Input
@@ -211,14 +219,20 @@ const PrivateSpace: React.FC = () => {
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
+
+          {/* MODIFICATION ICI : Date Unique */}
           <div className="relative">
             <Calendar className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
-            <Input type="date" className="pl-10 bg-white border-slate-200" value={filterDateFrom} onChange={(e) => setFilterDateFrom(e.target.value)} />
+            <Input 
+                type="date" 
+                className="pl-10 bg-white border-slate-200" 
+                value={filterDate} 
+                onChange={(e) => setFilterDate(e.target.value)} 
+                placeholder="Date d'ajout"
+            />
           </div>
-          <div className="relative">
-            <Calendar className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
-            <Input type="date" className="pl-10 bg-white border-slate-200" value={filterDateTo} onChange={(e) => setFilterDateTo(e.target.value)} />
-          </div>
+
+          {/* Filtre Taille */}
           <div className="relative">
             <HardDrive className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
             <select className="w-full h-10 border border-slate-200 rounded-md pl-10 bg-white text-sm outline-none" value={filterSize} onChange={(e) => setFilterSize(e.target.value as any)}>
@@ -228,17 +242,23 @@ const PrivateSpace: React.FC = () => {
                 <option value="large">Gros (&gt; 10 Mo)</option>
             </select>
           </div>
+
+          {/* Filtre Catégorie */}
+          <div className="relative">
+            <select className="w-full h-10 rounded-md border border-slate-200 bg-white px-3 text-sm" value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
+                <option value="">Toutes les catégories</option>
+                {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+
         </div>
 
+        {/* Ligne du bas : Reset + Actions de masse */}
         <div className="flex items-center justify-between border-t border-slate-200/60 pt-3 gap-4">
             <div className="flex items-center gap-2 flex-1">
-                <select className="h-9 rounded-md border border-slate-200 bg-white px-3 text-sm min-w-[200px]" value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
-                    <option value="">Toutes les catégories</option>
-                    {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
                 {hasActiveFilters && (
                     <Button variant="ghost" size="sm" onClick={resetFilters} className="h-9 text-blue-600 hover:bg-blue-50">
-                        <X className="w-4 h-4 mr-1" /> Effacer
+                        <X className="w-4 h-4 mr-1" /> Effacer les filtres
                     </Button>
                 )}
             </div>
@@ -284,7 +304,11 @@ const PrivateSpace: React.FC = () => {
                         <img src={getFileIcon(doc.originalName)} className="w-9 h-9 object-contain" alt="icon" />
                         <div className="flex flex-col min-w-0">
                             <span className="font-medium text-slate-700 truncate max-w-[250px] lg:max-w-[400px]">{doc.originalName}</span>
-                            {doc.description && <span className="text-[11px] text-slate-400 truncate max-w-[250px]">{doc.description}</span>}
+                            <div className="flex items-center gap-2">
+                                {doc.description && <span className="text-[11px] text-slate-400 truncate max-w-[250px]">{doc.description}</span>}
+                                {/* Affichage de la date en petit */}
+                                <span className="text-[10px] text-slate-400 ml-auto bg-slate-100 px-1.5 rounded">{new Date(doc.createdAt).toLocaleDateString()}</span>
+                            </div>
                         </div>
                       </div>
                     </td>
@@ -294,41 +318,32 @@ const PrivateSpace: React.FC = () => {
                     <td className="p-4 text-center text-slate-500 font-mono text-xs">{formatSize(doc.size)}</td>
                     <td className="p-4 text-right pr-6">
                       <div className="flex justify-end items-center gap-1">
-
-
-
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button size="icon" variant="ghost" className="h-8 w-8 text-slate-500 hover:text-blue-600">
-          <MoreVertical className="w-4 h-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      
-      <DropdownMenuContent align="end" className="w-48">
-        {/* OPTION APERÇU AJOUTÉE ICI */}
-        <DropdownMenuItem onClick={() => handleOpenPreview(doc)} className="text-blue-600 focus:text-blue-700 focus:bg-blue-50">
-          <Eye className="w-4 h-4 mr-2" /> Aperçu
-        </DropdownMenuItem>
-        
-        <DropdownMenuItem onClick={() => personalDocumentsService.download(doc.id, token, doc.originalName)}>
-          <Download className="w-4 h-4 mr-2" /> Télécharger
-        </DropdownMenuItem>
-        
-        <DropdownMenuItem 
-          className="text-red-600 focus:bg-red-50 focus:text-red-600" 
-          onClick={() => { 
-            if(confirm("Supprimer ce document ?")) { 
-              personalDocumentsService.remove(doc.id, token); 
-              fetchDocs(); 
-            }
-          }}
-        >
-          <Trash2 className="w-4 h-4 mr-2" /> Supprimer
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-
-
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button size="icon" variant="ghost" className="h-8 w-8 text-slate-500 hover:text-blue-600">
+                              <MoreVertical className="w-4 h-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-48">
+                            <DropdownMenuItem onClick={() => handleOpenPreview(doc)} className="text-blue-600 focus:text-blue-700 focus:bg-blue-50">
+                              <Eye className="w-4 h-4 mr-2" /> Aperçu
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => personalDocumentsService.download(doc.id, token, doc.originalName)}>
+                              <Download className="w-4 h-4 mr-2" /> Télécharger
+                            </DropdownMenuItem>
+                            <DropdownMenuItem 
+                              className="text-red-600 focus:bg-red-50 focus:text-red-600" 
+                              onClick={() => { 
+                                if(confirm("Supprimer ce document ?")) { 
+                                  personalDocumentsService.remove(doc.id, token); 
+                                  fetchDocs(); 
+                                }
+                              }}
+                            >
+                              <Trash2 className="w-4 h-4 mr-2" /> Supprimer
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     </td>
                   </tr>

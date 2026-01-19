@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Search, MoreVertical, Trash2, Edit2, Check } from "lucide-react";
+import { Plus, Search, MoreVertical, Trash2, Edit2, Check, Archive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -112,6 +112,17 @@ const Categories = () => {
     c.name?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  // --- FONCTION DE CORRECTION DU COMPTAGE ---
+  const getActiveCount = (cat: any) => {
+    // Cas 1 : Si le backend envoie la liste complète des documents
+    if (Array.isArray(cat.documents)) {
+      return cat.documents.filter((d: any) => !d.archivedAt).length;
+    }
+    // Cas 2 : Si le backend envoie juste un chiffre (il faudra corriger le backend SQL)
+    // En attendant, on affiche ce qu'on a.
+    return cat.count || 0;
+  };
+
   const ColorPicker = ({ selectedColor, onSelect }: { selectedColor: string, onSelect: (color: string) => void }) => (
     <div className="flex flex-wrap gap-2 mt-2">
       {PRESET_COLORS.map((color) => (
@@ -204,7 +215,7 @@ const Categories = () => {
               <TableRow>
                 <TableHead>Nom</TableHead>
                 <TableHead>Description</TableHead>
-                {isAdmin && <TableHead className="text-center">Documents</TableHead>}
+                <TableHead className="text-center">Documents Actifs</TableHead>
                 {isAdmin && <TableHead className="text-right">Actions</TableHead>}
               </TableRow>
             </TableHeader>
@@ -225,11 +236,12 @@ const Categories = () => {
                     {cat.description || "—"}
                   </TableCell>
                   
-                  {isAdmin && (
-                    <TableCell className="text-center">
-                      <Badge variant="secondary">{cat.count || 0}</Badge>
-                    </TableCell>
-                  )}
+                  <TableCell className="text-center">
+                    {/* Utilisation de la fonction corrigée */}
+                    <Badge variant="secondary" className="px-3">
+                      {getActiveCount(cat)}
+                    </Badge>
+                  </TableCell>
 
                   {isAdmin && (
                     <TableCell className="text-right">
