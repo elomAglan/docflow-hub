@@ -3,9 +3,10 @@
 export interface UploadDocumentPayload {
   files: File[];
   description?: string;
-  tags?: string; // Chaîne séparée par des virgules
+  tags?: string; 
   categoryId: string;
   visibility?: 'private' | 'public';
+  replace?: boolean; // 🔹 Ajouté pour gérer le remplacement
 }
 
 export interface UpdateDocumentPayload {
@@ -27,7 +28,7 @@ export interface Document {
   createdAt: string;
   updatedAt?: string;
   deletedAt?: string;
-  archivedAt?: string; // 🔹 Nouveau champ pour archivage
+  archivedAt?: string;
   size?: number;
   originalName?: string;
   mime?: string;
@@ -65,9 +66,11 @@ export const documentService = {
     const formData = new FormData();
     payload.files.forEach(file => formData.append('files', file));
     formData.append('categoryId', payload.categoryId);
+    
     if (payload.description) formData.append('description', payload.description);
     if (payload.tags) formData.append('tags', payload.tags);
     if (payload.visibility) formData.append('visibility', payload.visibility);
+    if (payload.replace) formData.append('replace', 'true'); // 🔹 Transmettre le flag au backend
 
     const res = await fetch(`${API_BASE_URL}/documents/upload`, {
       method: 'POST',
@@ -76,7 +79,16 @@ export const documentService = {
     });
 
     if (!res.ok) {
-      throw new Error("Ce document existe déjà, veuillez changer le nom du fichier.");
+      // 🔹 On récupère le JSON d'erreur du backend (qui contient le message et les doublons)
+      const errorData = await res.json().catch(() => ({}));
+      
+      // On crée un objet d'erreur compatible avec la logique du composant React
+      const error: any = new Error(errorData.message || "Erreur lors de l'upload");
+      error.response = {
+        data: errorData,
+        status: res.status
+      };
+      throw error;
     }
 
     return await res.json();
@@ -88,12 +100,7 @@ export const documentService = {
   getAll: async (): Promise<Document[]> => {
     const res = await fetch(`${API_BASE_URL}/documents`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Impossible de récupérer les documents');
-    const docs: Document[] = await res.json();
-    return docs.map(doc => ({
-      ...doc,
-      url: doc.url?.startsWith('http') ? doc.url : `${API_BASE_URL}${doc.url}`,
-      previewUrl: doc.previewUrl?.startsWith('http') ? doc.previewUrl : doc.previewUrl ? `${API_BASE_URL}${doc.previewUrl}` : undefined,
-    }));
+    return await res.json();
   },
 
   // -----------------------------
@@ -102,26 +109,16 @@ export const documentService = {
   findArchived: async (): Promise<Document[]> => {
     const res = await fetch(`${API_BASE_URL}/documents/archived`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Impossible de récupérer les documents archivés');
-    const docs: Document[] = await res.json();
-    return docs.map(doc => ({
-      ...doc,
-      url: doc.url?.startsWith('http') ? doc.url : `${API_BASE_URL}${doc.url}`,
-      previewUrl: doc.previewUrl?.startsWith('http') ? doc.previewUrl : doc.previewUrl ? `${API_BASE_URL}${doc.previewUrl}` : undefined,
-    }));
+    return await res.json();
   },
 
   // -----------------------------
-  // Récupérer les documents supprimés
+  // Récupérer les documents supprimés (Corbeille)
   // -----------------------------
   findTrash: async (): Promise<Document[]> => {
     const res = await fetch(`${API_BASE_URL}/documents/trash`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Impossible de récupérer la corbeille');
-    const docs: Document[] = await res.json();
-    return docs.map(doc => ({
-      ...doc,
-      url: doc.url?.startsWith('http') ? doc.url : `${API_BASE_URL}${doc.url}`,
-      previewUrl: doc.previewUrl?.startsWith('http') ? doc.previewUrl : doc.previewUrl ? `${API_BASE_URL}${doc.previewUrl}` : undefined,
-    }));
+    return await res.json();
   },
 
   // -----------------------------
@@ -176,7 +173,7 @@ export const documentService = {
   },
 
   // -----------------------------
-  // Mettre à jour un document (Données uniquement)
+  // Mettre à jour un document
   // -----------------------------
   update: async (id: string, payload: UpdateDocumentPayload): Promise<Document> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}`, {
@@ -184,17 +181,12 @@ export const documentService = {
       headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     });
-
-    if (!res.ok) {
-      throw new Error('Impossible de mettre à jour le document');
-    }
-
+    if (!res.ok) throw new Error('Impossible de mettre à jour le document');
     return await res.json();
   },
 
   // -----------------------------
   // Archiver un document
-  // ✅ Utilise l'endpoint spécifique pour éviter le log "UPDATE"
   // -----------------------------
   archive: async (id: string): Promise<void> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}/archive`, {
@@ -206,18 +198,17 @@ export const documentService = {
 
   // -----------------------------
   // Restaurer depuis l’archive
-  // ✅ Utilise l'endpoint spécifique pour un log "RESTORE" propre
   // -----------------------------
   restoreArchive: async (id: string): Promise<void> => {
     const res = await fetch(`${API_BASE_URL}/documents/${id}/restore-archive`, {
       method: 'PATCH',
       headers: getAuthHeaders(),
     });
-    if (!res.ok) throw new Error('Impossible de restaurer le document depuis l’archive');
+    if (!res.ok) throw new Error('Impossible de restaurer depuis l’archive');
   },
 
   // -----------------------------
-  // Récupérer toutes les catégories
+  // Catégories
   // -----------------------------
   getCategories: async (): Promise<Category[]> => {
     const res = await fetch(`${API_BASE_URL}/categories`, { headers: getAuthHeaders() });

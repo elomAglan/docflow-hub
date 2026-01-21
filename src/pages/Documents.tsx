@@ -12,10 +12,20 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { 
   Upload, LayoutGrid, Table2, Download, Trash2, Eye,
   MoreVertical, Edit, X, Search, Archive, Loader2,
-  Calendar, User, HardDrive, AlertCircle
+  Calendar, User, HardDrive, AlertCircle, ZoomIn, ZoomOut, Maximize
 } from 'lucide-react';
 import { useDocumentStore } from '@/store/documentStore';
 import { documentService, Document as DocumentType } from '@/services/document.service';
@@ -45,10 +55,24 @@ export default function Documents() {
   const [previewDoc, setPreviewDoc] = useState<DocumentType | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+  const [zoomLevel, setZoomLevel] = useState(1); // 1 = 100%
 
   const [newCategory, setNewCategory] = useState('');
   const [newVisibility, setNewVisibility] = useState<'private' | 'public'>('private');
   const [newTags, setNewTags] = useState('');
+
+  // État pour la modal de confirmation
+  const [confirmDialog, setConfirmDialog] = useState<{
+    isOpen: boolean;
+    title: string;
+    description: string;
+    onConfirm: () => Promise<void> | void;
+  }>({
+    isOpen: false,
+    title: '',
+    description: '',
+    onConfirm: () => {},
+  });
 
   const isAdmin = authService.isAdmin();
 
@@ -80,7 +104,6 @@ export default function Documents() {
     fetchCategories();
   }, []);
 
-  // Gestion du nettoyage de l'URL de prévisualisation
   useEffect(() => {
     return () => {
       if (previewUrl) window.URL.revokeObjectURL(previewUrl);
@@ -129,13 +152,12 @@ export default function Documents() {
 
   /* ======================= ACTIONS ======================= */
   
-  // ✅ CORRIGÉ : Logique de prévisualisation robuste
   const handleView = async (doc: DocumentType) => {
     setPreviewDoc(doc);
     setIsPreviewLoading(true);
+    setZoomLevel(1); // Reset zoom à l'ouverture
 
     try {
-      // On télécharge le blob pour contourner les problèmes d'auth/cors de l'iframe
       const blob = await documentService.downloadFile(doc.id);
       const url = window.URL.createObjectURL(blob);
       
@@ -153,6 +175,12 @@ export default function Documents() {
     if (previewUrl) window.URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
     setPreviewDoc(null);
+  };
+
+  const handleZoom = (type: 'in' | 'out' | 'reset') => {
+    if (type === 'in') setZoomLevel(prev => Math.min(prev + 0.2, 3));
+    if (type === 'out') setZoomLevel(prev => Math.max(prev - 0.2, 0.5));
+    if (type === 'reset') setZoomLevel(1);
   };
 
   const downloadBlob = (blob: Blob, filename: string) => {
@@ -196,24 +224,44 @@ export default function Documents() {
   };
 
   const handleBulkArchive = async () => {
-    if (!confirm(`Archiver ces ${selectedIds.length} documents ?`)) return;
-    try {
-        await Promise.all(selectedIds.map(id => documentService.archive(id)));
-        toast.success(`${selectedIds.length} documents archivés`);
-        fetchDocuments();
-    } catch {
-        toast.error("Erreur lors de l'archivage groupé");
-    }
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Archiver les documents',
+      description: `Êtes-vous sûr de vouloir archiver ces ${selectedIds.length} documents ?`,
+      onConfirm: async () => {
+        try {
+            await Promise.all(selectedIds.map(id => documentService.archive(id)));
+            toast.success(`${selectedIds.length} documents archivés`);
+            fetchDocuments();
+            setSelectedIds([]);
+        } catch {
+            toast.error("Erreur lors de l'archivage groupé");
+        } finally {
+          setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        }
+      }
+    });
   };
 
   const handleBulkDelete = async () => {
     if (!isAdmin) return toast.error("Droits insuffisants");
-    if (!confirm(`Mettre ces ${selectedIds.length} documents à la corbeille ?`)) return;
-    try {
-      await Promise.all(selectedIds.map(id => documentService.delete(id)));
-      toast.success("Documents supprimés");
-      fetchDocuments();
-    } catch { toast.error("Erreur lors de la suppression"); }
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Supprimer les documents',
+      description: `Êtes-vous sûr de vouloir mettre ces ${selectedIds.length} documents à la corbeille ?`,
+      onConfirm: async () => {
+        try {
+          await Promise.all(selectedIds.map(id => documentService.delete(id)));
+          toast.success("Documents supprimés");
+          fetchDocuments();
+          setSelectedIds([]);
+        } catch { 
+          toast.error("Erreur lors de la suppression"); 
+        } finally {
+          setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        }
+      }
+    });
   };
 
   const handleArchive = async (id: string) => {
@@ -288,12 +336,22 @@ export default function Documents() {
                 setNewTags(doc.tags ? doc.tags.join(', ') : '');
             }}><Edit className="mr-2 h-4 w-4" /> Modifier</DropdownMenuItem>
             <DropdownMenuItem className="text-red-600" onClick={() => {
-                if(confirm("Supprimer ce fichier ?")) {
-                    documentService.delete(doc.id).then(() => {
-                        toast.success("Document supprimé");
-                        fetchDocuments();
-                    });
-                }
+                setConfirmDialog({
+                  isOpen: true,
+                  title: 'Supprimer le document',
+                  description: `Êtes-vous sûr de vouloir supprimer "${doc.originalName}" ? Cette action est irréversible.`,
+                  onConfirm: async () => {
+                    try {
+                      await documentService.delete(doc.id);
+                      toast.success("Document supprimé");
+                      fetchDocuments();
+                    } catch {
+                      toast.error("Erreur lors de la suppression");
+                    } finally {
+                      setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+                    }
+                  }
+                });
             }}>
                 <Trash2 className="mr-2 h-4 w-4" /> Supprimer
             </DropdownMenuItem>
@@ -510,66 +568,93 @@ export default function Documents() {
         </div>
       )}
 
-      {/* MODAL DE PREVISUALISATION CORRIGÉ */}
+      {/* MODAL DE PREVISUALISATION AVEC ZOOM */}
       {previewDoc && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center z-[100] p-4">
-            <div className="bg-white rounded-xl shadow-2xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden">
-                <div className="flex justify-between items-center p-4 border-b bg-slate-50">
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-[100] p-4">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-6xl h-[95vh] flex flex-col overflow-hidden">
+                <div className="flex justify-between items-center p-4 border-b bg-white z-10 shadow-sm">
                     <div className="flex items-center gap-3">
                         <img src={getFileIcon(previewDoc)} className="w-6 h-6 object-contain" alt="" />
-                        <h3 className="font-semibold text-slate-800 truncate max-w-[300px] md:max-w-md">{previewDoc.originalName}</h3>
+                        <div>
+                          <h3 className="font-semibold text-slate-800 truncate max-w-[200px] md:max-w-md">{previewDoc.originalName}</h3>
+                          <p className="text-[10px] text-slate-400">{formatFileSize(previewDoc.size)}</p>
+                        </div>
                     </div>
+                    
+                    {/* BARRE D'OUTILS ZOOM */}
+                    <div className="flex items-center bg-slate-100 rounded-lg p-1 gap-1 border">
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleZoom('out')}>
+                            <ZoomOut className="w-4 h-4" />
+                        </Button>
+                        <span className="text-xs font-mono w-12 text-center">{Math.round(zoomLevel * 100)}%</span>
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleZoom('in')}>
+                            <ZoomIn className="w-4 h-4" />
+                        </Button>
+                        <div className="w-px h-4 bg-slate-300 mx-1" />
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleZoom('reset')}>
+                            <Maximize className="w-4 h-4" />
+                        </Button>
+                    </div>
+
                     <div className="flex items-center gap-2">
-                        <Button variant="outline" size="sm" onClick={() => handleSingleDownload(previewDoc)}>
+                        <Button variant="outline" size="sm" className="hidden sm:flex" onClick={() => handleSingleDownload(previewDoc)}>
                             <Download className="w-4 h-4 mr-2" /> Télécharger
                         </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={closePreview}>
+                        <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full bg-slate-100 hover:bg-red-50 hover:text-red-500" onClick={closePreview}>
                             <X className="w-5 h-5" />
                         </Button>
                     </div>
                 </div>
 
-                <div className="flex-1 bg-slate-200 relative">
+                <div className="flex-1 bg-slate-200 relative overflow-auto custom-scrollbar flex items-center justify-center p-4">
                     {isPreviewLoading ? (
-                        <div className="h-full flex items-center justify-center bg-white">
+                        <div className="h-full w-full flex items-center justify-center bg-white/50 absolute inset-0 z-20">
                             <Loader2 className="w-10 h-10 animate-spin text-blue-600" />
                         </div>
                     ) : previewUrl ? (
                         (() => {
                             const ext = previewDoc.originalName?.split('.').pop()?.toLowerCase() || '';
                             
-                            // Images
+                            // Images (Zoomable via transform)
                             if (['jpg', 'jpeg', 'png', 'webp', 'svg'].includes(ext)) {
                                 return (
-                                    <div className="h-full flex items-center justify-center p-4">
-                                        <img src={previewUrl} alt={previewDoc.originalName} className="max-w-full max-h-full object-contain shadow-lg" />
+                                    <div className="transition-all duration-200 flex items-center justify-center min-w-full min-h-full p-8"
+                                         style={{ transform: `scale(${zoomLevel})`, transformOrigin: 'center center' }}>
+                                        <img 
+                                          src={previewUrl} 
+                                          alt={previewDoc.originalName} 
+                                          className="max-w-full max-h-full object-contain shadow-2xl bg-white p-2" 
+                                        />
                                     </div>
                                 );
                             }
 
-                            // PDF (ou autres via iframe)
+                            // PDF (Zoomable via CSS Zoom ou API native)
                             if (ext === 'pdf') {
                                 return (
-                                    <iframe 
-                                        src={`${previewUrl}#toolbar=0`} 
-                                        className="w-full h-full border-none bg-white"
-                                        title="Aperçu du document"
-                                    />
+                                    <div className="w-full h-full flex items-center justify-center p-4">
+                                      <iframe 
+                                          src={`${previewUrl}#toolbar=1&zoom=${zoomLevel * 100}`} 
+                                          className="w-full h-full border-none bg-white rounded-lg shadow-inner"
+                                          style={{ zoom: zoomLevel }} // Zoom fallback
+                                          title="Aperçu du document"
+                                      />
+                                    </div>
                                 );
                             }
 
-                            // Fichiers Office non supportés nativement
+                            // Fallback
                             return (
-                                <div className="h-full flex flex-col items-center justify-center bg-white p-8 text-center">
+                                <div className="h-full w-full flex flex-col items-center justify-center bg-white p-8 text-center max-w-2xl mx-auto rounded-xl">
                                     <div className="bg-orange-50 p-6 rounded-full mb-4">
                                         <AlertCircle className="w-12 h-12 text-orange-500" />
                                     </div>
                                     <h4 className="text-lg font-bold text-slate-900 mb-2">Prévisualisation indisponible</h4>
-                                    <p className="text-slate-500 max-w-sm mb-6">
-                                        Les fichiers de type <strong>.{ext}</strong> ne peuvent pas être lus directement. Veuillez télécharger le fichier pour le consulter.
+                                    <p className="text-slate-500 mb-6">
+                                        Les fichiers de type <strong>.{ext}</strong> ne peuvent pas être lus directement.
                                     </p>
                                     <Button onClick={() => handleSingleDownload(previewDoc)} className="bg-blue-600">
-                                        Télécharger le fichier
+                                        Télécharger pour consulter
                                     </Button>
                                 </div>
                             );
@@ -579,6 +664,20 @@ export default function Documents() {
             </div>
         </div>
       )}
+
+      {/* CONFIRMATION DIALOG MODAL */}
+      <AlertDialog open={confirmDialog.isOpen} onOpenChange={(open) => setConfirmDialog(prev => ({ ...prev, isOpen: open }))}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirmDialog.title}</AlertDialogTitle>
+            <AlertDialogDescription>{confirmDialog.description}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Annuler</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDialog.onConfirm}>Confirmer</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
