@@ -1,29 +1,34 @@
 // src/services/subscriptions.service.ts
-import { Company } from './companies.service';
+import { Company } from '../types/company';
 
-const API_URL = "http://localhost:3000";
+const API_URL = 'http://localhost:3000';
 
-/** 🔹 Utilitaire pour récupérer les headers avec token */
+/** 🔹 Génère les headers avec token JWT */
 const getHeaders = () => {
-  const token = localStorage.getItem("token");
+  const token = localStorage.getItem('token');
   return {
-    "Content-Type": "application/json",
+    'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 };
 
-/** 🔹 Gestion uniforme des réponses */
+/** 🔹 Gestion uniforme des réponses API */
 const handleResponse = async <T>(res: Response): Promise<T> => {
-  const data = await res.json().catch(() => ({})); // au cas où le corps n'est pas JSON
+  const data = await res.json().catch(() => ({}));
+
   if (!res.ok) {
-    const errorMsg = Array.isArray(data?.message) ? data.message[0] : data?.message;
-    throw new Error(errorMsg || `Erreur inconnue de l'API (${res.status})`);
+    const errorMsg = Array.isArray(data?.message)
+      ? data.message[0]
+      : data?.message;
+
+    throw new Error(errorMsg || `Erreur API (${res.status})`);
   }
+
   return data as T;
 };
 
 export const subscriptionsService = {
-  /** 🔹 Récupérer toutes les entreprises (super admin) */
+  /** 🔹 Super admin : récupérer toutes les entreprises */
   getCompanies: async (): Promise<Company[]> => {
     const res = await fetch(`${API_URL}/companies`, {
       headers: getHeaders(),
@@ -31,20 +36,28 @@ export const subscriptionsService = {
     return handleResponse<Company[]>(res);
   },
 
-  /** 🔹 Renouveler un abonnement */
-  renewSubscription: async (companyId: string, durationDays: number): Promise<Company> => {
+  /** 🔹 Renouveler un abonnement pour une entreprise (plan limité uniquement) */
+  renewSubscription: async (companyId: string): Promise<Company> => {
     const res = await fetch(`${API_URL}/companies/${companyId}/renew`, {
-      method: "PATCH",
+      method: 'PATCH',
       headers: getHeaders(),
-      body: JSON.stringify({ durationDays }),
     });
     return handleResponse<Company>(res);
   },
 
-  /** 🔹 Bloquer un abonnement */
+  /** 🔹 Bloquer un abonnement pour une entreprise */
   blockSubscription: async (companyId: string): Promise<Company> => {
     const res = await fetch(`${API_URL}/companies/${companyId}/block`, {
-      method: "PATCH",
+      method: 'PATCH',
+      headers: getHeaders(),
+    });
+    return handleResponse<Company>(res);
+  },
+
+  /** 🔹 Réactiver un abonnement pour une entreprise (ne modifie pas la durée du plan) */
+  reactivateSubscription: async (companyId: string): Promise<Company> => {
+    const res = await fetch(`${API_URL}/companies/${companyId}/reactivate`, {
+      method: 'PATCH',
       headers: getHeaders(),
     });
     return handleResponse<Company>(res);
