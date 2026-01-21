@@ -16,7 +16,7 @@ import Dashboard from "./pages/Dashboard";
 import Documents from "./pages/Documents";
 import DocumentDetail from "./pages/DocumentDetail";
 import PrivateSpace from "./pages/PrivateSpace"; 
-import Archives from "./pages/Archives"; // 🔹 Ajout de l'import Archives
+import Archives from "./pages/Archives";
 import Categories from "./pages/Categories";
 import CategoryDetail from "./pages/CategoryDetail";
 import Upload from "./pages/Upload";
@@ -30,12 +30,15 @@ import Login from "./pages/Login";
 import Trash from "./pages/Trash"; 
 import NotFound from "./pages/NotFound";
 
+// 🔹 Nouvelle page Subscription
+import SubscriptionsPage from "./pages/SubscriptionsPage";
+
 // Services
 import { authService } from "@/services/authService";
 
 const queryClient = new QueryClient();
 
-// 🔹 Layout principal (Sidebar + Topbar + Contenu)
+// Layout principal (Sidebar + Topbar + Contenu)
 const MainLayout = () => {
   const token = authService.getToken();
 
@@ -43,18 +46,11 @@ const MainLayout = () => {
   if (!token) return <Navigate to="/login" replace />;
 
   return (
-    // ⚠️ CHANGEMENT ICI : h-screen et overflow-hidden pour bloquer le scroll global du navigateur
-    // Cela permet à tes tableaux (Documents, Archives) de gérer leur propre scroll interne.
     <div className="flex h-screen w-full overflow-hidden bg-slate-50">
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0 h-full">
         <Topbar />
-        {/* 
-            ⚠️ J'ai retiré 'p-6' ici car tes pages (Documents, Archives) ont déjà leur propre padding.
-            Cela évite les doubles marges et assure que le layout prend toute la hauteur.
-            Si d'autres pages (ex: Dashboard) ont besoin de marge, ajoute 'p-6' directement dans ces pages.
-        */}
-        <main className="flex-1 overflow-auto"> 
+        <main className="flex-1 overflow-auto">
           <Outlet />
         </main>
       </div>
@@ -83,7 +79,7 @@ const App = () => {
               <Route path="/documents" element={<Documents />} />
               <Route path="/documents/:id" element={<DocumentDetail />} />
               
-              <Route path="/archives" element={<Archives />} /> {/* 🔹 Nouvelle Route */}
+              <Route path="/archives" element={<Archives />} />
               <Route path="/private-space" element={<PrivateSpace />} />
               <Route path="/trash" element={<Trash />} />
               
@@ -97,6 +93,9 @@ const App = () => {
               <Route path="/settings" element={<Settings />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/add-company" element={<AddCompany />} />
+
+              {/* 🔹 Route Abonnements */}
+              <Route path="/subscriptions" element={<SubscriptionsPage />} />
             </Route>
 
             {/* 404 */}

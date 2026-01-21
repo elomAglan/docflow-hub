@@ -1,19 +1,24 @@
 // src/services/companies.service.ts
 
-// ✅ Ajout de "export" pour que AddCompany.tsx puisse l'utiliser
-export interface CreateCompanyData {
-  companyName: string;
-  plan: string;
-  adminName: string;
-  adminEmail: string;
-  adminPassword: string;
-  phone?: string; 
+// ✅ Types pour l'appel API
+export interface Plan {
+  id: string;
+  name: string;
+  storageLimit: number;
+  monthlyPrice: number;
+  maxUsers: number;
+  durationDays: number; // Durée du plan en jours
 }
 
 export interface Company {
   id: string;
   name: string;
-  plan: any; 
+  phone?: string;
+  plan: Plan;
+  subscriptionStart: string; // ISO string
+  subscriptionEnd: string | null; // ISO string ou null si illimité
+  isActive: boolean;
+  usersCount: number;
 }
 
 export interface Admin {
@@ -21,7 +26,16 @@ export interface Admin {
   name: string;
   email: string;
   role: string;
-  companyId?: string; 
+  companyId?: string;
+}
+
+export interface CreateCompanyData {
+  companyName: string;
+  plan: string;
+  adminName: string;
+  adminEmail: string;
+  adminPassword: string;
+  phone?: string;
 }
 
 export interface CreateCompanyResponse {
@@ -30,31 +44,62 @@ export interface CreateCompanyResponse {
 }
 
 // ✅ URL en dur pour éviter l'erreur "process is not defined" dans le navigateur
-const API_URL = "http://localhost:3000"; 
+const API_URL = "http://localhost:3000";
 
+// 🔹 Fonction utilitaire pour les headers avec token
+const getHeaders = () => {
+  const token = localStorage.getItem("token");
+  return {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+};
+
+// 🔹 Fonction utilitaire pour gérer les erreurs API
+const handleResponse = async <T>(res: Response): Promise<T> => {
+  const data = await res.json();
+  if (!res.ok) {
+    const errorMsg = Array.isArray(data.message) ? data.message[0] : data.message;
+    throw new Error(errorMsg || "Erreur inconnue de l'API");
+  }
+  return data as T;
+};
+
+// 🔹 Service
 export const companiesService = {
+  /** 🔹 Crée une nouvelle entreprise avec admin */
   createCompany: async (data: CreateCompanyData): Promise<CreateCompanyResponse> => {
-    const token = localStorage.getItem("token");
-    
     const res = await fetch(`${API_URL}/companies`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(token && { Authorization: `Bearer ${token}` }),
-      },
+      headers: getHeaders(),
       body: JSON.stringify(data),
     });
+    return handleResponse<CreateCompanyResponse>(res);
+  },
 
-    const result = await res.json();
+  /** 🔹 Récupérer la company du user connecté */
+  getMyCompany: async (): Promise<Company> => {
+    const res = await fetch(`${API_URL}/companies/me`, {
+      headers: getHeaders(),
+    });
+    return handleResponse<Company>(res);
+  },
 
-    if (!res.ok) {
-      // ✅ Extraction intelligente du message d'erreur NestJS (string ou array)
-      const errorMsg = Array.isArray(result.message) 
-        ? result.message[0] 
-        : result.message;
-      throw new Error(errorMsg || "Erreur lors de la création de l'entreprise");
-    }
+  /** 🔹 Mettre à jour la company du user connecté */
+  updateMyCompany: async (data: { name?: string; phone?: string }): Promise<Company> => {
+    const res = await fetch(`${API_URL}/companies/me`, {
+      method: "PATCH",
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+    });
+    return handleResponse<Company>(res);
+  },
 
-    return result as CreateCompanyResponse;
+  /** 🔹 Récupérer toutes les entreprises (super admin) */
+  getAllCompanies: async (): Promise<Company[]> => {
+    const res = await fetch(`${API_URL}/companies`, {
+      headers: getHeaders(),
+    });
+    return handleResponse<Company[]>(res);
   },
 };

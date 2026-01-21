@@ -19,13 +19,11 @@ export interface OrganizationProfile {
   id: string;
   name: string;
   phone?: string;
-  // 🔹 CRUCIAL : Doit correspondre au @CreateDateColumn() de ton entité NestJS
-  createdAt: string; 
+  createdAt: string; // Doit correspondre au @CreateDateColumn() de ton entité NestJS
   plan: {
     id: string;
     name: string;
-    trialDays: number; // 🔹 Requis pour calculer la fin de l'essai côté front
-    features?: any;
+    features?: any; // trialDays supprimé
   };
   subscriptionStart?: string; 
   subscriptionEnd?: string;   
@@ -54,10 +52,11 @@ export const profileService = {
 
     let organization = null;
     try {
-      // 🔹 On s'assure que la route /companies/me renvoie bien l'objet Plan complet
       const orgRes = await fetch(`${API_URL}/companies/me`, { headers });
       if (orgRes.ok) {
         organization = await orgRes.json();
+        // 🔹 Supprime trialDays côté front si présent par erreur
+        if (organization?.plan?.trialDays) delete organization.plan.trialDays;
       }
     } catch (e) {
       console.warn("Utilisateur sans organisation");
@@ -91,7 +90,9 @@ export const profileService = {
       const err = await res.json();
       throw new Error(err.message || "Erreur mise à jour organisation");
     }
-    return res.json();
+    const org = await res.json();
+    if (org?.plan?.trialDays) delete org.plan.trialDays; // sécurité
+    return org;
   },
 
   changePassword: async (currentPassword: string, newPassword: string): Promise<{ message: string }> => {
@@ -103,7 +104,6 @@ export const profileService = {
 
     if (!res.ok) {
       const err = await res.json();
-      // 🔹 Correction NestJS : On aplatit le tableau d'erreurs si nécessaire
       const msg = Array.isArray(err.message) ? err.message[0] : err.message;
       throw new Error(msg || "Erreur lors du changement de mot de passe");
     }

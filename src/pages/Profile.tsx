@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Edit, Mail, Calendar, Briefcase, CreditCard, X, Lock, AlertTriangle } from 'lucide-react';
+import { Edit, Mail, CreditCard, X, Lock, AlertTriangle } from 'lucide-react';
 import { profileService, UserProfile, OrganizationProfile } from '@/services/profile.service';
 import { authService } from '@/services/authService';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -46,14 +46,14 @@ export default function Profile() {
     fetchData();
   }, [navigate]);
 
-  const formatDate = (date?: string | Date) => {
-    if (!date) return '-';
+  const formatDate = (date?: string | Date | null) => {
+    if (!date) return 'Indéfini';
     const d = new Date(date);
     if (isNaN(d.getTime())) return "Date non définie";
     return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
   };
 
-  // --- Logique de détection Essai vs Réel ---
+  // --- Logique de détection Abonnement ---
   const getSubscriptionDetails = () => {
     if (!organization) return null;
 
@@ -61,19 +61,28 @@ export default function Profile() {
     const subStart = organization.subscriptionStart ? new Date(organization.subscriptionStart) : null;
     const subEnd = organization.subscriptionEnd ? new Date(organization.subscriptionEnd) : null;
     
-    // On détecte si c'est un essai : si la durée totale correspond aux trialDays du plan
-    const trialDays = organization.plan?.trialDays || 0;
-    const durationInDays = subStart && subEnd 
-      ? Math.round((subEnd.getTime() - subStart.getTime()) / (1000 * 60 * 60 * 24)) 
-      : 0;
+    // Si subscriptionEnd est null, c'est indéfini donc ACTIF.
+    // Sinon, on compare la date de fin avec maintenant.
+    const isActive = subEnd === null || subEnd > now;
 
-    const isTrial = durationInDays <= trialDays && durationInDays > 0;
+    // Calcul des jours restants (retourne null si infini)
+    // Math.max(0, ...) empêche d'avoir des jours négatifs
+    const daysLeft = subEnd 
+      ? Math.max(0, Math.ceil((subEnd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))) 
+      : null;
+
+    // Calcul de la durée totale de la période (pour la barre de progression)
+    // Si infini, on peut mettre 0 ou null, la logique d'affichage gérera le 100%
+    const totalDuration = subStart && subEnd 
+      ? Math.ceil((subEnd.getTime() - subStart.getTime()) / (1000 * 60 * 60 * 24)) 
+      : 0;
 
     return {
       subStart,
       subEnd,
-      isTrial,
-      daysLeft: subEnd ? Math.ceil((subEnd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)) : 0
+      isActive,
+      daysLeft,
+      totalDuration
     };
   };
 
@@ -162,44 +171,58 @@ export default function Profile() {
           </Card>
 
           {organization && sub && (
-            <Card className={`border-t-4 ${sub.isTrial ? 'border-t-amber-400' : 'border-t-emerald-500'}`}>
+            <Card className={`border-t-4 ${sub.isActive ? 'border-t-emerald-500' : 'border-t-rose-500'}`}>
               <CardHeader>
                 <CardTitle className="text-lg flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <CreditCard className="w-5 h-5 text-primary" />
-                    {sub.isTrial ? "Période d'essai" : "Abonnement"} {organization.plan?.name}
+                    Abonnement {organization.plan?.name}
                   </div>
                   <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
-                    sub.isTrial ? 'bg-amber-100 text-amber-700 border-amber-200' : 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                    sub.isActive ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-rose-100 text-rose-700 border-rose-200'
                   }`}>
-                    {sub.isTrial ? 'ESSAI EN COURS' : 'PAYÉ'}
+                    {sub.isActive ? 'ACTIF' : 'EXPIRÉ'}
                   </span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-6">
                 <div className="grid grid-cols-2 gap-6">
                   <div className="space-y-1">
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase">Activé le</p>
+                    <p className="text-[10px] font-bold text-muted-foreground uppercase">Début</p>
                     <p className="text-sm font-medium">{formatDate(sub.subStart)}</p>
                   </div>
                   <div className="space-y-1">
                     <p className="text-[10px] font-bold text-muted-foreground uppercase">
-                      {sub.isTrial ? "Fin de l'essai" : "Prochaine facture"}
+                      Fin / Renouvellement
                     </p>
-                    <p className="text-sm font-medium">{formatDate(sub.subEnd)}</p>
+                    {/* Affiche "Indéfini" si subEnd est null */}
+                    <p className="text-sm font-medium">
+                      {sub.subEnd ? formatDate(sub.subEnd) : "Indéfini"}
+                    </p>
                   </div>
                 </div>
 
                 <div className="pt-2">
                   <div className="flex justify-between text-[10px] mb-2 font-bold uppercase text-muted-foreground">
-                    <span>Progression du cycle</span>
-                    <span>{sub.daysLeft > 0 ? `${sub.daysLeft} jours restants` : "Expiré"}</span>
+                    <span>État du cycle</span>
+                    <span>
+                      {sub.subEnd === null 
+                          ? "Durée illimitée" 
+                          : (sub.isActive ? `${sub.daysLeft} jours restants` : "Expiré")
+                      }
+                    </span>
                   </div>
+                  
                   <div className="h-2 bg-slate-100 rounded-full overflow-hidden border">
                     <motion.div 
                       initial={{ width: 0 }}
-                      animate={{ width: `${Math.max(0, Math.min(100, (sub.daysLeft / (organization.plan?.trialDays || 30)) * 100))}%` }}
-                      className={`h-full ${sub.isTrial ? 'bg-amber-400' : 'bg-emerald-500'}`}
+                      animate={{ 
+                        // Si subEnd existe et qu'il y a une durée définie, on calcule le %, sinon 100%
+                        width: `${sub.subEnd !== null && sub.totalDuration > 0 && sub.daysLeft !== null
+                          ? (sub.daysLeft / sub.totalDuration) * 100 
+                          : 100}%` 
+                      }}
+                      className={`h-full ${sub.isActive ? 'bg-emerald-500' : 'bg-rose-500'}`}
                     />
                   </div>
                 </div>
