@@ -13,7 +13,11 @@ export interface Plan {
 export interface Company {
   id: string;
   name: string;
-  phone?: string;
+  companyType: string;
+  country: string;
+  city: string;
+  phonePrimary: string;
+  phoneSecondary?: string;
   plan: Plan;
   subscriptionStart: string; // ISO string
   subscriptionEnd: string | null; // ISO string ou null si illimité
@@ -31,11 +35,15 @@ export interface Admin {
 
 export interface CreateCompanyData {
   companyName: string;
-  plan: string;
+  companyType: string;
+  country: string;
+  city: string;
+  phonePrimary: string;
+  phoneSecondary?: string;
+  plan?: string; // optionnel
   adminName: string;
   adminEmail: string;
   adminPassword: string;
-  phone?: string;
 }
 
 export interface CreateCompanyResponse {
@@ -85,16 +93,23 @@ export const companiesService = {
     return handleResponse<Company>(res);
   },
 
-  /** 🔹 Mettre à jour la company du user connecté */
-  updateMyCompany: async (data: { name?: string; phone?: string }): Promise<Company> => {
-    const res = await fetch(`${API_URL}/companies/me`, {
-      method: "PATCH",
-      headers: getHeaders(),
-      body: JSON.stringify(data),
-    });
-    return handleResponse<Company>(res);
-  },
-
+ /** 🔹 Mettre à jour la company du user connecté */
+updateMyCompany: async (data: {
+  name?: string;
+  companyType?: string;
+  country?: string;
+  city?: string;
+  phonePrimary?: string;
+  phoneSecondary?: string;
+}): Promise<Company> => {
+  const res = await fetch(`${API_URL}/companies/me`, {
+    method: "PATCH",
+    headers: getHeaders(),
+    body: JSON.stringify(data),
+  });
+  return handleResponse<Company>(res);
+}
+,
   /** 🔹 Récupérer toutes les entreprises (super admin) */
   getAllCompanies: async (): Promise<Company[]> => {
     const res = await fetch(`${API_URL}/companies`, {

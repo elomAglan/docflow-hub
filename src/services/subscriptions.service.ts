@@ -30,9 +30,7 @@ const handleResponse = async <T>(res: Response): Promise<T> => {
 export const subscriptionsService = {
   /** 🔹 Super admin : récupérer toutes les entreprises */
   getCompanies: async (): Promise<Company[]> => {
-    const res = await fetch(`${API_URL}/companies`, {
-      headers: getHeaders(),
-    });
+    const res = await fetch(`${API_URL}/companies`, { headers: getHeaders() });
     return handleResponse<Company[]>(res);
   },
 
@@ -54,12 +52,20 @@ export const subscriptionsService = {
     return handleResponse<Company>(res);
   },
 
-  /** 🔹 Réactiver un abonnement pour une entreprise (ne modifie pas la durée du plan) */
+  /** 🔹 Réactiver un abonnement pour une entreprise */
   reactivateSubscription: async (companyId: string): Promise<Company> => {
     const res = await fetch(`${API_URL}/companies/${companyId}/reactivate`, {
       method: 'PATCH',
       headers: getHeaders(),
     });
     return handleResponse<Company>(res);
+  },
+
+  /** 🔹 Récupérer tous les plans disponibles */
+  getPlans: async (): Promise<any[]> => {
+    const res = await fetch(`${API_URL}/plans`, {
+      headers: getHeaders(),
+    });
+    return handleResponse<any[]>(res);
   },
 };
