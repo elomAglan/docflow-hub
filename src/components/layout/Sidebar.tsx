@@ -41,6 +41,7 @@ const standardNavItems: NavItem[] = [
   { title: "Utilisateurs", icon: Users, url: "/users" },
   { title: "Rôles", icon: Shield, url: "/roles" },
   { title: "Paramètres", icon: Settings, url: "/settings" },
+  { title: "Départements", icon: Users, url: "/departments" },
 ];
 
 // 2. LISTE POUR LE SUPER ADMIN (Uniquement 3 éléments)
@@ -48,6 +49,7 @@ const superAdminNavItems: NavItem[] = [
   { title: "Espace privé", icon: Lock, url: "/private-space", colorClass: "text-blue-600" },
   { title: "Abonnements", icon: CreditCard, url: "/subscriptions" },
   { title: "Paramètres", icon: Settings, url: "/settings" },
+  { title: "Départements", icon: Users, url: "/departments" },
 ];
 
 export function Sidebar() {

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,7 +15,6 @@ import {
   Lock, 
   Globe, 
   FilePlus,
-  ImageIcon,
   FileSpreadsheet,
   FileCode,
   AlertCircle,
@@ -41,7 +40,6 @@ const FilePreviewItem = ({ file, isDuplicate }: { file: File, isDuplicate: boole
 
   const renderIcon = () => {
     if (preview) return <img src={preview} alt="preview" className="w-full h-full object-cover" />;
-    
     const ext = file.name.split('.').pop()?.toLowerCase();
     if (['xlsx', 'xls', 'csv'].includes(ext!)) return <FileSpreadsheet className="w-6 h-6 text-green-600" />;
     if (['pdf'].includes(ext!)) return <FileText className="w-6 h-6 text-red-600" />;
@@ -49,34 +47,37 @@ const FilePreviewItem = ({ file, isDuplicate }: { file: File, isDuplicate: boole
   };
 
   return (
-    <div className={cn(
-      "w-12 h-12 rounded-md flex items-center justify-center border bg-muted shrink-0 overflow-hidden",
-      isDuplicate && "border-destructive/50"
-    )}>
+    <div className={cn("w-12 h-12 rounded-md flex items-center justify-center border bg-muted shrink-0 overflow-hidden", isDuplicate && "border-destructive/50")}>
       {renderIcon()}
     </div>
   );
 };
 
-interface Category {
-  id: string;
-  name: string;
-}
+interface Category { id: string; name: string; }
 
 export default function Upload() {
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  const userJson = localStorage.getItem('user');
-  const currentUser = userJson ? JSON.parse(userJson) : null;
-  const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
+  // 🔹 LOGIQUE IDENTIQUE À VOTRE SIDEBAR
+  const userRole = (() => {
+    try {
+      const user = JSON.parse(localStorage.getItem("user") || "{}");
+      return user?.role?.name?.toLowerCase() || user?.role || null;
+    } catch { return null; }
+  })();
+
+  const isAdmin = userRole === "admin" || userRole === "super_admin";
 
   // États
   const [files, setFiles] = useState<File[]>([]);
   const [tags, setTags] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [categories, setCategories] = useState<Category[]>([]);
-  const [visibility, setVisibility] = useState<'private' | 'public'>('private');
+  
+  // 🔹 Si Admin, par défaut c'est "private", sinon c'est obligatoirement "public"
+  const [visibility, setVisibility] = useState<'private' | 'public'>(isAdmin ? 'private' : 'public');
+  
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [duplicates, setDuplicates] = useState<string[]>([]);
@@ -96,7 +97,7 @@ export default function Upload() {
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       setFiles(prev => [...prev, ...Array.from(e.target.files!)]);
-      setDuplicates([]); // Reset des erreurs si on ajoute de nouveaux fichiers
+      setDuplicates([]); 
     }
   };
 
@@ -119,7 +120,8 @@ export default function Upload() {
         files,
         tags,
         categoryId,
-        visibility: isAdmin ? visibility : 'private',
+        // 🔹 Sécurité : On force 'public' si l'utilisateur n'est pas admin
+        visibility: isAdmin ? visibility : 'public',
         replace
       });
 
@@ -129,7 +131,6 @@ export default function Upload() {
       const errorData = error.response?.data;
       if (error.response?.status === 409 && errorData?.duplicates) {
         setDuplicates(errorData.duplicates);
-        toast({ title: 'Doublons détectés', description: 'Certains fichiers existent déjà.', variant: 'destructive' });
       } else {
         toast({ title: 'Erreur', description: errorData?.message || error.message, variant: 'destructive' });
       }
@@ -162,7 +163,6 @@ export default function Upload() {
 
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-6">
-          {/* Dropzone */}
           <Card className={cn(
             "border-2 border-dashed transition-all cursor-pointer",
             isDragging ? "border-primary bg-primary/5 scale-[1.01]" : "border-muted-foreground/20 hover:border-primary/50"
@@ -175,42 +175,29 @@ export default function Upload() {
             </label>
           </Card>
 
-          {/* Liste des fichiers avec Scroll */}
+          {/* Liste des fichiers */}
           {files.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-center justify-between px-1">
-                <h4 className="text-xs font-bold uppercase text-muted-foreground tracking-wider">
-                  Documents sélectionnés ({files.length})
-                </h4>
+                <h4 className="text-xs font-bold uppercase text-muted-foreground tracking-wider">Documents ({files.length})</h4>
                 <Button variant="ghost" size="sm" className="text-xs h-7 text-destructive" onClick={() => setFiles([])}>Tout supprimer</Button>
               </div>
 
-              {/* CONTENEUR DE SCROLL */}
               <div className="max-h-[500px] overflow-y-auto pr-2 space-y-2 custom-scrollbar">
                 {files.map((file, index) => {
                   const isDup = duplicates.includes(file.name);
                   return (
-                    <div key={index} className={cn(
-                      "flex items-center justify-between p-3 rounded-xl border bg-card shadow-sm transition-all",
-                      isDup ? "border-destructive/50 bg-destructive/5" : "hover:border-primary/30"
-                    )}>
+                    <div key={index} className={cn("flex items-center justify-between p-3 rounded-xl border bg-card shadow-sm", isDup ? "border-destructive/50 bg-destructive/5" : "")}>
                       <div className="flex items-center gap-4 overflow-hidden">
                         <FilePreviewItem file={file} isDuplicate={isDup} />
                         <div className="overflow-hidden">
-                          <p className={cn("text-sm font-medium truncate max-w-[300px]", isDup && "text-destructive")}>
-                            {file.name}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {(file.size / 1024 / 1024).toFixed(2)} MB
-                          </p>
+                          <p className={cn("text-sm font-medium truncate max-w-[300px]", isDup && "text-destructive")}>{file.name}</p>
+                          <p className="text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        {isDup && <span className="text-[10px] font-bold text-destructive bg-destructive/10 px-2 py-1 rounded">DOUBLON</span>}
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => removeFile(index)}>
-                          <X className="w-4 h-4" />
-                        </Button>
-                      </div>
+                      <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={() => removeFile(index)}>
+                        <X className="w-4 h-4" />
+                      </Button>
                     </div>
                   );
                 })}
@@ -239,7 +226,8 @@ export default function Upload() {
                 <Input placeholder="Séparés par des virgules" value={tags} onChange={(e) => setTags(e.target.value)} />
               </div>
 
-              {isAdmin && (
+              {/* 🔹 AFFICHAGE CONDITIONNEL : SEULEMENT ADMIN OU SUPER_ADMIN */}
+              {isAdmin ? (
                 <div className="space-y-3 pt-2">
                   <Label>Visibilité</Label>
                   <RadioGroup value={visibility} onValueChange={(v: any) => setVisibility(v)} className="grid grid-cols-2 gap-2">
@@ -253,24 +241,21 @@ export default function Upload() {
                     </div>
                   </RadioGroup>
                 </div>
+              ) : (
+                /* INFO DISCRETE POUR LES AUTRES */
+                <div className="bg-slate-50 p-3 rounded-lg border border-slate-100 flex items-center gap-3 text-slate-500">
+                  <Globe className="w-4 h-4" />
+                  <span className="text-xs font-medium">Document publié en mode Public</span>
+                </div>
               )}
 
               <Button 
                 onClick={() => handleUpload(false)} 
                 disabled={files.length === 0 || isUploading} 
-                className="w-full h-12 text-md shadow-lg shadow-primary/20"
+                className="w-full h-12 text-md shadow-lg"
               >
-                {isUploading ? (
-                  <>
-                    <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                    Envoi en cours...
-                  </>
-                ) : (
-                  <>
-                    <UploadIcon className="w-5 h-5 mr-2" />
-                    Lancer l'upload
-                  </>
-                )}
+                {isUploading ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <UploadIcon className="w-5 h-5 mr-2" />}
+                Lancer l'upload
               </Button>
             </CardContent>
           </Card>

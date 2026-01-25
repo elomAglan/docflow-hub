@@ -1,7 +1,13 @@
 import { authService } from './authService';
 
-// 🔹 Type des permissions
-export type Permission = 'read' | 'write' | 'delete' | 'manage_users' | 'manage_roles';
+// 🔹 Type des permissions (Aligné sur le backend : upload, view, delete, download)
+export type Permission = 'upload' | 'view' | 'delete' | 'download' | 'manage_users' | 'manage_roles';
+
+// 🔹 Interface pour le Département
+export interface Department {
+  id: string;
+  name: string;
+}
 
 // 🔹 Interface pour le Rôle
 export interface Role {
@@ -12,7 +18,7 @@ export interface Role {
   userCount?: number;
 }
 
-// 🔹 Interface Utilisateur (Format de réponse du Backend)
+// 🔹 Interface Utilisateur
 export interface User {
   id: string;
   name: string;
@@ -22,22 +28,21 @@ export interface User {
     id: string;
     name: string;
   } | null;
+  department?: Department | null; // ✅ AJOUTÉ
   createdAt: string;
   isActive: boolean;
-  /**
-   * ✅ AJOUTÉ : État de l'accès à l'espace privé
-   */
   hasPrivateSpaceAccess: boolean; 
 }
 
-// 🔹 Payloads (Données envoyées au serveur)
+// 🔹 Payloads
 export interface CreateUserPayload {
   name: string;
   email: string;
   password?: string;
   roleId: number; 
   companyId?: string;
-  // Optionnel à la création
+  departmentId?: string; // ✅ AJOUTÉ
+  isActive?: boolean;
   hasPrivateSpaceAccess?: boolean;
 }
 
@@ -46,11 +51,8 @@ export interface UpdateUserPayload {
   email?: string;
   password?: string;
   roleId?: number;
-  companyId?: string;
+  departmentId?: string; // ✅ AJOUTÉ
   isActive?: boolean;
-  /**
-   * ✅ AJOUTÉ : Pour permettre à l'admin d'activer/bloquer l'accès
-   */
   hasPrivateSpaceAccess?: boolean;
 }
 
@@ -66,18 +68,26 @@ const getAuthHeaders = () => {
   };
 };
 
+/**
+ * Helper pour gérer les réponses API
+ */
+async function handleResponse(res: Response) {
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    const error: any = new Error(err.message || 'Une erreur est survenue');
+    error.status = res.status;
+    throw error;
+  }
+  return res.json();
+}
+
 export const usersService = {
   // 🔹 Récupérer mon profil
   getMe: async (): Promise<User> => {
     const res = await fetch(`${API_URL}/users/me`, {
       headers: getAuthHeaders(),
     });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Impossible de récupérer votre profil');
-    }
-    return res.json();
+    return handleResponse(res);
   },
 
   // 🔹 Récupérer les utilisateurs d'une entreprise
@@ -85,12 +95,7 @@ export const usersService = {
     const res = await fetch(`${API_URL}/users/company/${companyId}`, {
       headers: getAuthHeaders(),
     });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Erreur lors de la récupération des utilisateurs');
-    }
-    return res.json();
+    return handleResponse(res);
   },
 
   // 🔹 Créer un utilisateur
@@ -100,18 +105,10 @@ export const usersService = {
       headers: getAuthHeaders(),
       body: JSON.stringify(data),
     });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Erreur lors de la création');
-    }
-    return res.json();
+    return handleResponse(res);
   },
 
-  /**
-   * 🔹 Mettre à jour un utilisateur (Admin ou Soi-même)
-   * Permet désormais de modifier 'isActive' et 'hasPrivateSpaceAccess'
-   */
+  // 🔹 Mettre à jour un utilisateur
   updateUser: async (id: string, data: UpdateUserPayload): Promise<User> => {
     const endpoint = id === 'me' ? `${API_URL}/users/me` : `${API_URL}/users/${id}`;
     
@@ -120,12 +117,7 @@ export const usersService = {
       headers: getAuthHeaders(),
       body: JSON.stringify(data),
     });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Erreur lors de la mise à jour');
-    }
-    return res.json();
+    return handleResponse(res);
   },
 
   // 🔹 Supprimer un utilisateur
@@ -134,14 +126,7 @@ export const usersService = {
       method: 'DELETE',
       headers: getAuthHeaders(),
     });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      const error: any = new Error(err.message || 'Erreur lors de la suppression');
-      error.status = res.status; 
-      throw error;
-    }
-    return res.json();
+    return handleResponse(res);
   },
 
   // 🔹 Changer son propre mot de passe
@@ -149,13 +134,8 @@ export const usersService = {
     const res = await fetch(`${API_URL}/users/me/password`, {
       method: 'PATCH',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ currentPassword, newPassword }),
+      body: JSON.stringify({ current: currentPassword, next: newPassword }), // Vérifiez si votre backend attend 'current/next' ou 'currentPassword/newPassword'
     });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Erreur de changement de mot de passe');
-    }
-    return res.json();
+    return handleResponse(res);
   },
 };

@@ -2,6 +2,7 @@ import React from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
+import { Lock, Globe } from 'lucide-react';
 import { Document as DocumentType } from '@/services/document.service';
 
 interface DocumentTableProps {
@@ -29,26 +30,32 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
 }) => {
   if (viewMode === 'grid') {
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 p-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5 p-5">
         {documents.map((doc) => (
           <Card
             key={doc.id}
-            className={`group relative overflow-hidden border-slate-200 hover:shadow-md transition-all ${selectedIds.includes(doc.id) ? 'ring-2 ring-blue-500' : ''}`}
+            className={`group relative overflow-hidden border-slate-200 hover:shadow-lg transition-all duration-300 ${
+              selectedIds.includes(doc.id) ? 'ring-2 ring-blue-500 shadow-md' : ''
+            }`}
           >
             <div className="aspect-square bg-slate-50 flex items-center justify-center relative">
               <div className={`absolute top-2 left-2 z-10 ${selectedIds.includes(doc.id) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
                 <Checkbox checked={selectedIds.includes(doc.id)} onCheckedChange={() => toggleSelect(doc.id)} />
               </div>
-              <img src={getFileIcon(doc)} alt="" className="w-12 h-12 object-contain transition-transform group-hover:scale-110" />
+              <img src={getFileIcon(doc)} alt="" className="w-12 h-12 object-contain" />
               <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100">
                 <ActionMenu doc={doc} />
               </div>
             </div>
-            <CardContent className="p-2 border-t bg-white cursor-pointer" onClick={() => handleView(doc)}>
-              <h3 className="text-xs font-semibold text-slate-700 truncate" title={doc.originalName}>{doc.originalName}</h3>
-              <div className="flex justify-between items-center mt-1">
-                <span className="text-[10px] text-slate-400">{formatFileSize(doc.size)}</span>
-                <Badge variant="secondary" className="text-[9px] h-4 px-1 truncate">{doc.category?.name || 'Autre'}</Badge>
+            <CardContent className="p-3 border-t bg-white cursor-pointer" onClick={() => handleView(doc)}>
+              <h3 className="text-[11px] font-bold text-slate-700 truncate mb-1" title={doc.originalName}>
+                {doc.originalName}
+              </h3>
+              <div className="flex justify-between items-center">
+                <span className="text-[10px] text-slate-400 font-medium">{formatFileSize(doc.size)}</span>
+                <Badge variant="secondary" className="text-[9px] h-3.5 px-1 bg-slate-100 text-slate-500 border-none uppercase">
+                  {doc.category?.name || 'Fichier'}
+                </Badge>
               </div>
             </CardContent>
           </Card>
@@ -58,43 +65,75 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
   }
 
   return (
-    <table className="w-full text-left border-separate border-spacing-0 text-sm">
-      <thead className="bg-slate-50 sticky top-0 z-20">
-        <tr>
-          <th className="p-2 pl-4 w-10 border-b">
-            <Checkbox 
-              checked={selectedIds.length === documents.length && documents.length > 0} 
-              onCheckedChange={toggleSelectAll} 
-            />
-          </th>
-          <th className="p-2 border-b font-semibold">Nom</th>
-          <th className="p-2 border-b font-semibold hidden md:table-cell">Catégorie</th>
-          <th className="p-2 border-b font-semibold hidden md:table-cell">Taille</th>
-          <th className="p-2 border-b font-semibold hidden lg:table-cell">Propriétaire</th>
-          <th className="p-2 border-b font-semibold hidden lg:table-cell">Date</th>
-          <th className="p-2 pr-4 border-b text-right">Actions</th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-slate-100 bg-white">
-        {documents.map((doc) => (
-          <tr key={doc.id} className={`group hover:bg-slate-50/80 transition-colors ${selectedIds.includes(doc.id) ? 'bg-blue-50/30' : ''}`}>
-            <td className="p-2 pl-4 text-center">
-              <Checkbox checked={selectedIds.includes(doc.id)} onCheckedChange={() => toggleSelect(doc.id)} />
-            </td>
-            <td className="p-2 cursor-pointer" onClick={() => handleView(doc)}>
-              <div className="flex items-center gap-3">
-                <img src={getFileIcon(doc)} className="w-6 h-6 object-contain shrink-0" alt="" />
-                <span className="font-medium text-slate-700 truncate max-w-[180px] text-xs md:text-sm" title={doc.originalName}>{doc.originalName}</span>
-              </div>
-            </td>
-            <td className="p-2 hidden md:table-cell"><Badge variant="outline" className="font-normal text-xs truncate">{doc.category?.name || '-'}</Badge></td>
-            <td className="p-2 hidden md:table-cell text-xs text-slate-500">{formatFileSize(doc.size)}</td>
-            <td className="p-2 hidden lg:table-cell text-xs text-slate-500 truncate">{doc.owner?.name || '-'}</td>
-            <td className="p-2 hidden lg:table-cell text-xs text-slate-500">{doc.createdAt ? new Date(doc.createdAt).toLocaleDateString() : '-'}</td>
-            <td className="p-2 pr-4 text-right"><ActionMenu doc={doc} /></td>
+    <div className="w-full">
+      <table className="w-full text-left border-separate border-spacing-0">
+        <thead className="bg-slate-50/50 sticky top-0 z-20 backdrop-blur-md">
+          <tr>
+            <th className="py-3 pl-6 w-12 border-b border-slate-200">
+              <Checkbox 
+                checked={selectedIds.length === documents.length && documents.length > 0} 
+                onCheckedChange={toggleSelectAll} 
+              />
+            </th>
+            <th className="py-3 px-4 border-b border-slate-200 font-bold text-slate-800 text-[13px]">Nom du document</th>
+            <th className="py-3 px-4 border-b border-slate-200 font-bold text-slate-800 text-[13px] hidden md:table-cell">Catégorie</th>
+            <th className="py-3 px-4 border-b border-slate-200 font-bold text-slate-800 text-[13px] hidden sm:table-cell">Taille</th>
+            <th className="py-3 px-4 border-b border-slate-200 font-bold text-slate-800 text-[13px] hidden lg:table-cell text-center">Statut</th>
+            <th className="py-3 px-4 border-b border-slate-200 font-bold text-slate-800 text-[13px] hidden md:table-cell">Ajouté le</th>
+            <th className="py-3 pr-6 border-b border-slate-200 text-right font-bold text-slate-800 text-[13px]">Actions</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody className="bg-white">
+          {documents.map((doc) => (
+            <tr 
+              key={doc.id} 
+              className={`group hover:bg-blue-50/20 transition-colors duration-150 ${
+                selectedIds.includes(doc.id) ? 'bg-blue-50/40' : ''
+              }`}
+            >
+              <td className="py-3.5 pl-6 border-b border-slate-100">
+                <Checkbox checked={selectedIds.includes(doc.id)} onCheckedChange={() => toggleSelect(doc.id)} />
+              </td>
+              <td className="py-3.5 px-4 border-b border-slate-100 cursor-pointer" onClick={() => handleView(doc)}>
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 shrink-0 flex items-center justify-center bg-slate-50 rounded-md border border-slate-100">
+                    <img src={getFileIcon(doc)} className="w-5 h-5 object-contain" alt="" />
+                  </div>
+                  <span 
+                    className="font-semibold text-slate-700 truncate max-w-[250px] lg:max-w-[450px] text-sm" 
+                    title={doc.originalName}
+                  >
+                    {doc.originalName}
+                  </span>
+                </div>
+              </td>
+              <td className="py-3.5 px-4 border-b border-slate-100 hidden md:table-cell">
+                <Badge variant="outline" className="font-medium text-[11px] py-0.5 px-2 text-slate-500 border-slate-200">
+                  {doc.category?.name || 'Non classé'}
+                </Badge>
+              </td>
+              <td className="py-3.5 px-4 border-b border-slate-100 hidden sm:table-cell text-xs font-medium text-slate-500">
+                {formatFileSize(doc.size)}
+              </td>
+              <td className="py-3.5 px-4 border-b border-slate-100 hidden lg:table-cell text-center">
+                {doc.visibility === 'public' ? (
+                  <div className="flex justify-center" title="Public"><Globe className="w-4 h-4 text-emerald-500" /></div>
+                ) : (
+                  <div className="flex justify-center" title="Privé"><Lock className="w-4 h-4 text-slate-300" /></div>
+                )}
+              </td>
+              <td className="py-3.5 px-4 border-b border-slate-100 hidden md:table-cell text-xs text-slate-500 whitespace-nowrap">
+                {doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('fr-FR') : '-'}
+              </td>
+              <td className="py-3.5 pr-6 border-b border-slate-100 text-right">
+                <div className="opacity-0 group-hover:opacity-100 transition-opacity">
+                   <ActionMenu doc={doc} />
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 };

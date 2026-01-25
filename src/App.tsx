@@ -29,6 +29,9 @@ import AddCompany from "./pages/AddCompany";
 import Login from "./pages/Login";
 import Trash from "./pages/Trash"; 
 import NotFound from "./pages/NotFound";
+import { DepartmentsPage } from './pages/DepartmentsPage';
+
+
 
 // 🔹 Nouvelle page Subscription
 import SubscriptionsPage from "./pages/SubscriptionsPage";
@@ -93,6 +96,8 @@ const App = () => {
               <Route path="/settings" element={<Settings />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/add-company" element={<AddCompany />} />
+              <Route path="/departments" element={<DepartmentsPage />} />
+
 
               {/* 🔹 Route Abonnements */}
               <Route path="/subscriptions" element={<SubscriptionsPage />} />

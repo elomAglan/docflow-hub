@@ -21,9 +21,16 @@ export interface Document {
   description?: string;
   tags?: string[];
   type?: string;
+
   owner?: { id: string; name: string; email?: string };
   company?: { id: string; name: string };
   category?: { id: string; name: string };
+
+  department?: {
+    id: string;
+    name: string;
+  };
+
   visibility?: 'private' | 'public';
   createdAt: string;
   updatedAt?: string;
@@ -35,6 +42,7 @@ export interface Document {
   url?: string;
   previewUrl?: string;
 }
+
 
 export interface Category {
   id: string;

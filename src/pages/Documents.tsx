@@ -32,9 +32,8 @@ import { toast } from "sonner";
 import { authService } from '@/services/authService';
 
 // Import des sous-composants     
- import { DocumentFilters } from '../components/documents/DocumentFilters';
-  import { DocumentTable } from '../components/documents//DocumentTable';  
-
+import { DocumentFilters } from '../components/documents/DocumentFilters';
+import { DocumentTable } from '../components/documents/DocumentTable';  
 
 export default function Documents() {
   const navigate = useNavigate();
@@ -118,8 +117,7 @@ export default function Documents() {
   const filteredDocs = useMemo(() => {
     return allDocuments.filter(doc => {
       const matchesSearch = !searchQuery || 
-        (doc.originalName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (doc.tags || []).some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()));
+        (doc.originalName || '').toLowerCase().includes(searchQuery.toLowerCase());
 
       const matchesCategory = !categoryFilter || doc.category?.id === categoryFilter;
 
@@ -311,11 +309,13 @@ export default function Documents() {
 
   const getFileIcon = (doc: DocumentType) => {
     const ext = doc.originalName?.split('.').pop()?.toLowerCase();
-    if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext || '')) return '/icons/image.png';
-    if (ext === 'pdf') return '/icons/pdf.png';
-    if (['doc', 'docx'].includes(ext || '')) return '/icons/word.png';
-    if (['xls', 'xlsx'].includes(ext || '')) return '/icons/excel.png';
-    return '/icons/file.png';
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'].includes(ext || '')) return '/png/image.png';
+    if (ext === 'pdf') return '/png/pdf.png';
+    if (['doc', 'docx'].includes(ext || '')) return '/png/word.png';
+    if (['xls', 'xlsx', 'csv'].includes(ext || '')) return '/png/excel.png';
+    if (['ppt', 'pptx'].includes(ext || '')) return '/png/power point.png';
+    if (['zip', 'rar', '7z', 'tar'].includes(ext || '')) return '/png/zip.png';
+    return '/png/file.png';
   };
 
   const ActionMenu = ({ doc }: { doc: DocumentType }) => (
@@ -356,7 +356,7 @@ export default function Documents() {
   );
 
   return (
-    <div className="flex flex-col h-full gap-4 p-4 md:p-6 bg-slate-50/50">
+    <div className="flex flex-col min-h-screen gap-4 p-4 md:p-6 bg-slate-50/50">
       {/* 1. HEADER */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
@@ -364,7 +364,7 @@ export default function Documents() {
           <p className="text-slate-500 text-sm">Gérez et organisez vos fichiers en toute sécurité</p>
         </div>
         {isAdmin && (
-          <Button onClick={() => navigate('/upload')} className="bg-blue-600 hover:bg-blue-700">
+          <Button onClick={() => navigate('/upload')} className="bg-blue-600 hover:bg-blue-700 shadow-sm">
             <Upload className="w-4 h-4 mr-2" /> Uploader
           </Button>
         )}
@@ -384,8 +384,8 @@ export default function Documents() {
       />
 
       {/* 3. TABLE/GRID */}
-      <Card className="flex-1 flex flex-col overflow-hidden shadow-sm border-slate-200">
-        <div className="p-2 border-b bg-white flex justify-between items-center">
+      <Card className="flex flex-col shadow-sm border-slate-200 bg-white overflow-hidden">
+        <div className="p-2 border-b bg-white flex justify-between items-center sticky top-0 z-30">
           <div className="flex items-center gap-2">
             <Button variant={viewMode === 'grid' ? 'secondary' : 'ghost'} size="sm" onClick={() => setViewMode('grid')} className="h-8 px-2">
               <LayoutGrid className="w-4 h-4 mr-1" /> Grille
@@ -396,7 +396,6 @@ export default function Documents() {
           </div>
 
           <div className="flex items-center gap-2 ml-auto mr-2">
-            <span className="text-xs text-slate-500 hidden sm:inline">Trier par :</span>
             <select 
               className="h-8 rounded-md border border-input bg-white px-2 text-xs min-w-[120px] focus:ring-1 focus:ring-blue-500 outline-none"
               value={sortBy}
@@ -410,25 +409,25 @@ export default function Documents() {
           </div>
 
           {selectedIds.length > 0 && (
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={handleBulkDownload} className="h-8 text-xs"><Download className="w-3 h-3 mr-1" /> Télécharger</Button>
-              <Button variant="outline" size="sm" onClick={handleBulkArchive} className="h-8 text-xs text-orange-600"><Archive className="w-3 h-3 mr-1" /> Archiver</Button>
-              {isAdmin && <Button variant="outline" size="sm" onClick={handleBulkDelete} className="h-8 text-xs text-red-600"><Trash2 className="w-3 h-3 mr-1" /> Supprimer</Button>}
+            <div className="flex items-center gap-2 bg-blue-50 p-1 rounded-md border border-blue-100">
+              <Button variant="ghost" size="sm" onClick={handleBulkDownload} className="h-7 text-xs"><Download className="w-3 h-3 mr-1" /> Télécharger</Button>
+              <Button variant="ghost" size="sm" onClick={handleBulkArchive} className="h-7 text-xs text-orange-600"><Archive className="w-3 h-3 mr-1" /> Archiver</Button>
+              {isAdmin && <Button variant="ghost" size="sm" onClick={handleBulkDelete} className="h-7 text-xs text-red-600"><Trash2 className="w-3 h-3 mr-1" /> Supprimer</Button>}
             </div>
           )}
         </div>
 
-        <div className="flex-1 overflow-auto custom-scrollbar">
+        <div className="overflow-auto custom-scrollbar max-h-[70vh] min-h-[400px]">
           {loading ? (
-            <div className="h-full flex flex-col items-center justify-center text-slate-400 gap-2">
+            <div className="py-20 flex flex-col items-center justify-center text-slate-400 gap-2">
               <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
               <p className="text-sm">Chargement des documents...</p>
             </div>
           ) : filteredDocs.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-slate-400 p-8 text-center">
+            <div className="py-20 flex flex-col items-center justify-center text-slate-400 p-8 text-center">
               <div className="bg-slate-100 p-4 rounded-full mb-4"><Search className="w-8 h-8" /></div>
-              <p className="font-medium">Aucun document trouvé</p>
-              <p className="text-xs">Essayez de modifier vos filtres ou d'ajouter un fichier.</p>
+              <p className="font-medium text-slate-600">Aucun document trouvé</p>
+              <p className="text-xs">Essayez de modifier vos filtres.</p>
             </div>
           ) : (
             <DocumentTable 
@@ -445,13 +444,13 @@ export default function Documents() {
           )}
         </div>
         
-        <div className="px-4 py-2 bg-slate-50 border-t flex justify-between items-center text-xs text-slate-500 h-9">
+        <div className="px-4 py-2 bg-slate-50 border-t flex justify-between items-center text-xs text-slate-500">
           <span>{filteredDocs.length} document(s)</span>
           {selectedIds.length > 0 && <span className="text-blue-600 font-bold">{selectedIds.length} sélectionné(s)</span>}
         </div>
       </Card>
 
-      {/* MODALS (Edit, Preview, Confirm) - Gardées ici pour simplifier la gestion d'état complexe */}
+      {/* MODALS */}
       {editingDoc && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
           <Card className="p-6 w-[400px] flex flex-col gap-4 shadow-2xl">
@@ -495,7 +494,7 @@ export default function Documents() {
             <div className="bg-white rounded-xl shadow-2xl w-full max-w-6xl h-[95vh] flex flex-col overflow-hidden">
                 <div className="flex justify-between items-center p-4 border-b bg-white z-10 shadow-sm">
                     <div className="flex items-center gap-3">
-                        <img src={getFileIcon(previewDoc)} className="w-6 h-6 object-contain" alt="" />
+                        <img src={getFileIcon(previewDoc)} className="w-8 h-8 object-contain" alt="" />
                         <div>
                           <h3 className="font-semibold text-slate-800 truncate max-w-[200px] md:max-w-md">{previewDoc.originalName}</h3>
                           <p className="text-[10px] text-slate-400">{formatFileSize(previewDoc.size)}</p>
