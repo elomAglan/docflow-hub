@@ -1,15 +1,30 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Checkbox } from '@/components/ui/checkbox';
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+
+import {
+  Archive,
+  Search,
+  MoreVertical,
+  RefreshCcw,
+  Trash2,
+  Loader2,
+  X,
+  AlertTriangle,
+  ArrowLeft,
+  ArrowUpDown,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger,
   DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   AlertDialog,
@@ -21,267 +36,311 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
-import { 
-  Archive, Search, Calendar, MoreVertical, RefreshCcw, 
-  Trash2, Loader2, X, AlertTriangle, ArrowLeft, ArrowUpDown 
-} from 'lucide-react';
 
-import { documentService, Document as DocumentType } from '@/services/document.service';
+import { documentService, Document } from "@/services/document.service";
+import { authService } from "@/services/authService";
 import { toast } from "sonner";
-import { authService } from '@/services/authService';
 
-/* --- Helpers --- */
+/* -------------------- Helpers -------------------- */
+
 const formatFileSize = (bytes?: number) => {
-  if (!bytes) return '0 B';
+  if (!bytes) return "0 B";
   const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  return (bytes / Math.pow(1024, i)).toFixed(1) + ' ' + ['B', 'KB', 'MB', 'GB'][i];
+  return (bytes / Math.pow(1024, i)).toFixed(1) + ["B", "KB", "MB", "GB"][i];
 };
 
-const FileIcon = ({ fileName }: { fileName?: string }) => {
-  const ext = fileName?.split('.').pop()?.toLowerCase() || '';
-  let src = 'https://cdn-icons-png.flaticon.com/512/337/337932.png';
-  if (ext === 'pdf') src = 'https://cdn-icons-png.flaticon.com/512/337/337946.png';
-  if (['jpg', 'jpeg', 'png'].includes(ext)) src = 'https://cdn-icons-png.flaticon.com/512/337/337948.png';
-  
+const FileIcon = ({ name }: { name?: string }) => {
+  const ext = name?.split(".").pop()?.toLowerCase();
+  let src = "https://cdn-icons-png.flaticon.com/512/337/337932.png";
+
+  if (ext === "pdf") src = "https://cdn-icons-png.flaticon.com/512/337/337946.png";
+  if (["jpg", "jpeg", "png"].includes(ext || ""))
+    src = "https://cdn-icons-png.flaticon.com/512/337/337948.png";
+
   return (
     <div className="relative shrink-0">
-      <img src={src} className="w-8 h-8 object-contain opacity-70 grayscale" alt="file-type" />
-      <div className="absolute -bottom-1 -right-1 bg-orange-100 rounded-full p-0.5 shadow-sm border border-white">
+      <img src={src} className="w-8 h-8 opacity-70 grayscale" />
+      <div className="absolute -bottom-1 -right-1 bg-orange-100 p-0.5 rounded-full border">
         <Archive className="w-2.5 h-2.5 text-orange-600" />
       </div>
     </div>
   );
 };
 
+/* -------------------- Component -------------------- */
+
 export default function Archives() {
   const navigate = useNavigate();
   const isAdmin = authService.isAdmin();
 
-  /* --- États --- */
-  const [docs, setDocs] = useState<DocumentType[]>([]);
+  /* State */
+  const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [dateFilter, setDateFilter] = useState('');
-  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
+  const [date, setDate] = useState("");
+  const [sort, setSort] = useState<"asc" | "desc">("desc");
+  const [selected, setSelected] = useState<string[]>([]);
 
-  /* --- État pour la Modale de Confirmation --- */
-  const [confirmModal, setConfirmModal] = useState<{
+  const [confirm, setConfirm] = useState<{
     open: boolean;
     title: string;
     description: string;
-    onConfirm: () => void;
-    variant: 'default' | 'destructive';
     actionText: string;
+    variant: "default" | "destructive";
+    onConfirm: () => Promise<void>;
   }>({
     open: false,
-    title: '',
-    description: '',
-    onConfirm: () => {},
-    variant: 'default',
-    actionText: 'Confirmer'
+    title: "",
+    description: "",
+    actionText: "",
+    variant: "default",
+    onConfirm: async () => {},
   });
 
-  const fetchArchives = useCallback(async () => {
+  /* Fetch */
+  const loadArchives = useCallback(async () => {
     try {
       setLoading(true);
       const data = await documentService.findArchived();
-      setDocs(data);
-      setSelectedIds([]);
+      setDocuments(data);
+      setSelected([]);
     } catch {
-      toast.error("Échec du chargement des archives");
+      toast.error("Impossible de charger les archives");
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchArchives(); }, [fetchArchives]);
+  useEffect(() => {
+    loadArchives();
+  }, [loadArchives]);
 
+  /* Filters */
   const filteredDocs = useMemo(() => {
-    return docs
-      .filter(doc => {
-        const matchesSearch = !searchQuery || 
-          doc.originalName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          doc.tags?.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()));
-        const docDate = doc.updatedAt ? doc.updatedAt.split('T')[0] : "";
-        return matchesSearch && (!dateFilter || docDate === dateFilter);
+    return documents
+      .filter((d) => {
+        const q = search.toLowerCase();
+        const matchSearch =
+          !q ||
+          d.originalName?.toLowerCase().includes(q) ||
+          d.tags?.some((t) => t.toLowerCase().includes(q));
+
+        const docDate = d.updatedAt?.split("T")[0];
+        return matchSearch && (!date || docDate === date);
       })
       .sort((a, b) => {
-        const dateA = new Date(a.updatedAt || a.createdAt).getTime();
-        const dateB = new Date(b.updatedAt || b.createdAt).getTime();
-        return sortOrder === 'desc' ? dateB - dateA : dateA - dateB;
+        const da = new Date(a.updatedAt || a.createdAt).getTime();
+        const db = new Date(b.updatedAt || b.createdAt).getTime();
+        return sort === "desc" ? db - da : da - db;
       });
-  }, [docs, searchQuery, dateFilter, sortOrder]);
+  }, [documents, search, date, sort]);
 
-  /* --- Handlers de Modale --- */
-  const openConfirm = (config: Omit<typeof confirmModal, 'open'>) => {
-    setConfirmModal({ ...config, open: true });
-  };
+  /* Actions */
+  const confirmAction = (config: Omit<typeof confirm, "open">) =>
+    setConfirm({ ...config, open: true });
 
-  const onRestore = (ids: string[]) => {
-    openConfirm({
-      title: "Restaurer les documents ?",
-      description: `Vous allez restaurer ${ids.length} document(s). Ils apparaîtront à nouveau dans votre liste principale.`,
+  const restoreDocs = (ids: string[]) =>
+    confirmAction({
+      title: "Restaurer les documents",
+      description: `Restaurer ${ids.length} document(s) ?`,
       actionText: "Restaurer",
       variant: "default",
       onConfirm: async () => {
-        try {
-          await Promise.all(ids.map(id => documentService.restoreArchive(id)));
-          toast.success("Restauration réussie");
-          fetchArchives();
-        } catch { toast.error("Erreur lors de la restauration"); }
-      }
+        await Promise.all(ids.map(documentService.restoreArchive));
+        toast.success("Documents restaurés");
+        loadArchives();
+      },
     });
-  };
 
-  const onDelete = (ids: string[]) => {
-    if (!isAdmin) return;
-    openConfirm({
+  const deleteDocs = (ids: string[]) =>
+    confirmAction({
       title: "Suppression définitive",
-      description: "Attention, cette action est irréversible. Les fichiers seront définitivement effacés de l'espace de stockage.",
-      actionText: "Supprimer définitivement",
+      description: "Cette action est irréversible.",
+      actionText: "Supprimer",
       variant: "destructive",
       onConfirm: async () => {
-        try {
-          await Promise.all(ids.map(id => documentService.permanentDelete(id)));
-          toast.success("Documents supprimés");
-          fetchArchives();
-        } catch { toast.error("Erreur lors de la suppression"); }
-      }
+        await Promise.all(ids.map(documentService.permanentDelete));
+        toast.success("Documents supprimés");
+        loadArchives();
+      },
     });
-  };
+
+  /* -------------------- UI -------------------- */
 
   return (
-    <div className="flex flex-col h-[calc(100vh-60px)] overflow-hidden p-6 space-y-4 bg-slate-50/50">
-      
-      {/* HEADER */}
-      <div className="flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-4">
-          <Button variant="outline" size="icon" onClick={() => navigate('/documents')} className="rounded-full bg-white shadow-sm">
-            <ArrowLeft className="w-5 h-5 text-slate-600" />
-          </Button>
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 flex items-center gap-2">
-              <Archive className="w-6 h-6 text-orange-600" /> Coffre-fort des Archives
-            </h1>
-          </div>
-        </div>
+    <div className="p-6 h-[calc(100vh-60px)] flex flex-col gap-4 bg-slate-50/50">
+      {/* Header */}
+      <div className="flex items-center gap-4">
+        <Button
+          size="icon"
+          variant="outline"
+          className="rounded-full bg-white"
+          onClick={() => navigate("/documents")}
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </Button>
+
+        <h1 className="text-2xl font-extrabold flex items-center gap-2">
+          <Archive className="text-orange-600" /> Coffre-fort des archives
+        </h1>
       </div>
 
-      {/* TOOLBAR */}
-      <Card className="shadow-sm border-orange-100 bg-white/80 shrink-0">
-        <CardContent className="p-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-1 items-center gap-3">
-            <div className="relative flex-1 max-w-sm">
+      {/* Toolbar */}
+      <Card className="bg-white/80">
+        <CardContent className="p-4 flex flex-wrap gap-3 justify-between">
+          <div className="flex gap-3 flex-1 max-w-xl">
+            <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <Input className="pl-9" placeholder="Rechercher..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+              <Input
+                className="pl-9"
+                placeholder="Rechercher..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
             </div>
-            <Input type="date" className="w-44 cursor-pointer" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} />
-            <Button variant="outline" size="icon" onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}>
-              <ArrowUpDown className={`w-4 h-4 ${sortOrder === 'asc' ? 'rotate-180' : ''}`} />
+
+            <Input type="date" className="w-40" value={date} onChange={(e) => setDate(e.target.value)} />
+
+            <Button variant="outline" size="icon" onClick={() => setSort(sort === "asc" ? "desc" : "asc")}>
+              <ArrowUpDown className={sort === "asc" ? "rotate-180" : ""} />
             </Button>
           </div>
 
-          <div className="flex items-center gap-2">
-            {selectedIds.length > 0 && (
-              <div className="flex items-center gap-2 bg-orange-50 p-1 rounded-lg border border-orange-200">
-                <span className="text-xs font-bold text-orange-700 px-2">{selectedIds.length} sélectionné(s)</span>
-                <Button size="sm" variant="ghost" className="text-green-700" onClick={() => onRestore(selectedIds)}>
-                  <RefreshCcw className="w-3.5 h-3.5 mr-1" /> Restaurer
+          {selected.length > 0 && (
+            <div className="flex items-center gap-2 bg-orange-50 p-1 rounded-lg border">
+              <span className="text-xs font-bold px-2">{selected.length} sélectionné(s)</span>
+              <Button size="sm" variant="ghost" onClick={() => restoreDocs(selected)}>
+                <RefreshCcw className="w-4 h-4 mr-1" /> Restaurer
+              </Button>
+              {isAdmin && (
+                <Button size="sm" variant="ghost" className="text-red-600" onClick={() => deleteDocs(selected)}>
+                  <Trash2 className="w-4 h-4 mr-1" /> Supprimer
                 </Button>
-                {isAdmin && (
-                  <Button size="sm" variant="ghost" className="text-red-600" onClick={() => onDelete(selectedIds)}>
-                    <Trash2 className="w-3.5 h-3.5 mr-1" /> Supprimer
-                  </Button>
-                )}
-                <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => setSelectedIds([])}><X className="w-4 h-4" /></Button>
-              </div>
-            )}
-          </div>
+              )}
+              <Button size="icon" variant="ghost" onClick={() => setSelected([])}>
+                <X />
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {/* TABLE */}
-      <div className="flex-1 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-        <div className="bg-slate-50 border-b px-6 py-2 flex justify-between items-center text-xs font-semibold text-slate-500">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-3.5 h-3.5 text-orange-500" /> Zone d'archivage sécurisée
-          </div>
-          <span>{filteredDocs.length} fichiers</span>
-        </div>
+      {/* Table */}
+      <div className="flex-1 bg-white border rounded-xl overflow-hidden">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 border-b">
+            <tr>
+              <th className="p-4 w-10">
+                <Checkbox
+                  checked={selected.length === filteredDocs.length && filteredDocs.length > 0}
+                  onCheckedChange={() =>
+                    setSelected(
+                      selected.length === filteredDocs.length ? [] : filteredDocs.map((d) => d.id)
+                    )
+                  }
+                />
+              </th>
+              <th className="text-left p-4">Nom</th>
+              <th className="text-center p-4">Catégorie</th>
+              <th className="text-center p-4">Taille</th>
+              <th className="text-center p-4">Date</th>
+              <th className="text-right p-4 pr-8">Actions</th>
+            </tr>
+          </thead>
 
-        <div className="overflow-auto flex-1">
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-slate-50 z-10 border-b">
-              <tr className="text-slate-500">
-                <th className="p-4 w-12"><Checkbox checked={selectedIds.length === filteredDocs.length && filteredDocs.length > 0} onCheckedChange={() => setSelectedIds(selectedIds.length === filteredDocs.length ? [] : filteredDocs.map(d => d.id))} /></th>
-                <th className="p-4 text-left">Nom</th>
-                <th className="p-4 text-center">Catégorie</th>
-                <th className="p-4 text-center">Taille</th>
-                <th className="p-4 text-center">Archivé le</th>
-                <th className="p-4 text-right pr-8">Actions</th>
+          <tbody className="divide-y">
+            {loading ? (
+              <tr>
+                <td colSpan={6} className="py-24 text-center">
+                  <Loader2 className="animate-spin mx-auto text-orange-500" />
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                <tr><td colSpan={6} className="py-24 text-center"><Loader2 className="animate-spin mx-auto w-10 h-10 text-orange-500" /></td></tr>
-              ) : filteredDocs.length > 0 ? (
-                filteredDocs.map((doc) => (
-                  <tr key={doc.id} className={`group hover:bg-slate-50 ${selectedIds.includes(doc.id) ? 'bg-orange-50/40' : ''}`}>
-                    <td className="p-4 text-center">
-                      <Checkbox checked={selectedIds.includes(doc.id)} onCheckedChange={() => setSelectedIds(prev => prev.includes(doc.id) ? prev.filter(i => i !== doc.id) : [...prev, doc.id])} />
-                    </td>
-                    <td className="p-4 font-medium flex items-center gap-3">
-                      <FileIcon fileName={doc.originalName} />
-                      <span className="truncate max-w-[250px]">{doc.originalName}</span>
-                    </td>
-                    <td className="p-4 text-center"><Badge variant="secondary">{doc.category?.name || "N/A"}</Badge></td>
-                    <td className="p-4 text-center text-slate-500 font-mono text-xs">{formatFileSize(doc.size)}</td>
-                    <td className="p-4 text-center text-slate-500">{new Date(doc.updatedAt || "").toLocaleDateString()}</td>
-                    <td className="p-4 text-right pr-8">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild><Button size="icon" variant="ghost"><MoreVertical className="w-4 h-4" /></Button></DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => onRestore([doc.id])} className="text-green-600"><RefreshCcw className="w-4 h-4 mr-2" /> Restaurer</DropdownMenuItem>
-                          {isAdmin && (
-                            <><DropdownMenuSeparator /><DropdownMenuItem onClick={() => onDelete([doc.id])} className="text-red-600"><Trash2 className="w-4 h-4 mr-2" /> Supprimer définitivement</DropdownMenuItem></>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr><td colSpan={6} className="py-32 text-center text-slate-400">Aucun document archivé</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+            ) : filteredDocs.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-32 text-center text-slate-400">
+                  Aucun document archivé
+                </td>
+              </tr>
+            ) : (
+              filteredDocs.map((doc) => (
+                <tr key={doc.id} className={`hover:bg-slate-50 ${selected.includes(doc.id) && "bg-orange-50/40"}`}>
+                  <td className="p-4 text-center">
+                    <Checkbox
+                      checked={selected.includes(doc.id)}
+                      onCheckedChange={() =>
+                        setSelected((p) =>
+                          p.includes(doc.id) ? p.filter((i) => i !== doc.id) : [...p, doc.id]
+                        )
+                      }
+                    />
+                  </td>
+                  <td className="p-4 flex items-center gap-3">
+                    <FileIcon name={doc.originalName} />
+                    <span className="truncate max-w-[260px]">{doc.originalName}</span>
+                  </td>
+                  <td className="p-4 text-center">
+                    <Badge variant="secondary">{doc.category?.name || "N/A"}</Badge>
+                  </td>
+                  <td className="p-4 text-center font-mono text-xs">
+                    {formatFileSize(doc.size)}
+                  </td>
+                  <td className="p-4 text-center">
+                    {new Date(doc.updatedAt || "").toLocaleDateString()}
+                  </td>
+                  <td className="p-4 text-right pr-8">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button size="icon" variant="ghost">
+                          <MoreVertical />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => restoreDocs([doc.id])}>
+                          <RefreshCcw className="w-4 h-4 mr-2" /> Restaurer
+                        </DropdownMenuItem>
+                        {isAdmin && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem className="text-red-600" onClick={() => deleteDocs([doc.id])}>
+                              <Trash2 className="w-4 h-4 mr-2" /> Supprimer définitivement
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
       </div>
 
-      {/* MODALE DE CONFIRMATION (AlertDialog) */}
-      <AlertDialog open={confirmModal.open} onOpenChange={(val) => setConfirmModal(p => ({ ...p, open: val }))}>
+      {/* Confirmation modal */}
+      <AlertDialog open={confirm.open} onOpenChange={(v) => setConfirm((p) => ({ ...p, open: v }))}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
-              {confirmModal.variant === 'destructive' ? <AlertTriangle className="text-red-600 w-5 h-5" /> : <RefreshCcw className="text-green-600 w-5 h-5" />}
-              {confirmModal.title}
+              {confirm.variant === "destructive" ? (
+                <AlertTriangle className="text-red-600" />
+              ) : (
+                <RefreshCcw className="text-green-600" />
+              )}
+              {confirm.title}
             </AlertDialogTitle>
-            <AlertDialogDescription>{confirmModal.description}</AlertDialogDescription>
+            <AlertDialogDescription>{confirm.description}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Annuler</AlertDialogCancel>
-            <AlertDialogAction 
-              onClick={confirmModal.onConfirm}
-              className={confirmModal.variant === 'destructive' ? "bg-red-600 hover:bg-red-700" : "bg-orange-600 hover:bg-orange-700"}
+            <AlertDialogAction
+              onClick={confirm.onConfirm}
+              className={confirm.variant === "destructive" ? "bg-red-600" : "bg-orange-600"}
             >
-              {confirmModal.actionText}
+              {confirm.actionText}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
     </div>
   );
 }

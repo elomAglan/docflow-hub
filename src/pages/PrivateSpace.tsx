@@ -1,27 +1,8 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
-  Lock,
-  Search,
-  MoreVertical,
-  Download,
-  Trash2,
-  FilePlus,
-  Loader2,
-  X,
-  Calendar,
-  HardDrive,
-  Eye,
-  AlertCircle,
-  ZoomIn,
-  ZoomOut,
-  Maximize,
-  Edit3,
-  Share2,
-  Printer,
-  Info,
-  Save,
-  CheckCircle2,
-  FileText
+  Lock, Search, MoreVertical, Download, Trash2, FilePlus,
+  Loader2, X, HardDrive, Eye, ZoomIn, ZoomOut, Save,
+  Share2, Printer, Info, RotateCcw
 } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
@@ -57,178 +38,150 @@ const CATEGORIES = [
   "Travail & Études", "Voyages", "Photos & Médias", "Sauvegardes", "Autres",
 ];
 
+const INITIAL_FILTERS = {
+  search: "",
+  category: "",
+  startDate: "",
+  endDate: "",
+};
+
 const PrivateSpace: React.FC = () => {
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   
-  const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  // --- ÉTATS FILTRES REGROUPÉS ---
+  const [filters, setFilters] = useState(INITIAL_FILTERS);
 
-  // --- ÉTATS PRÉVISUALISATION & ÉDITION ---
-  const [previewDoc, setPreviewDoc] = useState<DocumentItem | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
-  const [zoomLevel, setZoomLevel] = useState(1);
-  const [editMode, setEditMode] = useState(false);
+  // --- ÉTATS MODALS & PRÉVISUALISATION ---
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [deleteModal, setDeleteModal] = useState<{ open: boolean; id: string | null; bulk: boolean }>({
+    open: false, id: null, bulk: false
+  });
+  
+  const [preview, setPreview] = useState<{
+    doc: DocumentItem | null;
+    url: string | null;
+    loading: boolean;
+    zoom: number;
+    editMode: boolean;
+  }>({
+    doc: null, url: null, loading: false, zoom: 1, editMode: false
+  });
+
   const [editForm, setEditForm] = useState({ originalName: "", category: "", description: "" });
 
-  // --- ÉTATS SUPPRESSION ---
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-  const [docToDelete, setDocToDelete] = useState<string | null>(null);
-  const [isBulkDelete, setIsBulkDelete] = useState(false);
-
   // --- ÉTATS UPLOAD ---
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [category, setCategory] = useState("");
-  const [description, setDescription] = useState("");
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-
-  // --- ÉTATS FILTRES ---
-  const [searchTerm, setSearchTerm] = useState("");
-  const [filterCategory, setFilterCategory] = useState("");
-  const [filterDate, setFilterDate] = useState(""); 
-  const [filterSize, setFilterSize] = useState<"" | "small" | "medium" | "large">("");
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [uploadState, setUploadState] = useState({
+    files: [] as File[],
+    category: "",
+    description: "",
+    isUploading: false,
+    progress: 0
+  });
 
   const token = localStorage.getItem("token") || "";
 
   /* ======================= ACTIONS ======================= */
-  
-  const fetchDocs = async () => {
+
+  const fetchDocs = useCallback(async () => {
     try {
       setLoading(true);
       const data = await personalDocumentsService.getAll(token);
       setDocs(data || []);
-    } catch { 
-      toast.error("Erreur de chargement des documents"); 
-    } finally { 
-      setLoading(false); 
+    } catch {
+      toast.error("Erreur de chargement");
+    } finally {
+      setLoading(false);
     }
-  };
-
-  useEffect(() => { 
-    if (token) fetchDocs(); 
-    return () => { if (previewUrl) window.URL.revokeObjectURL(previewUrl); };
   }, [token]);
 
-  const handleUpload = async () => {
-    if (!selectedFiles.length || !category) return;
-    try {
-      setIsUploading(true);
-      setUploadProgress(0);
+  useEffect(() => {
+    if (token) fetchDocs();
+  }, [fetchDocs]);
 
-      const response = await personalDocumentsService.upload(
-        selectedFiles,
-        token,
-        { category, description },
-        (progressEvent) => {
-          if (progressEvent.total) {
-            setUploadProgress(Math.round((progressEvent.loaded * 100) / progressEvent.total));
-          }
-        }
-      );
+  const handleResetFilters = () => setFilters(INITIAL_FILTERS);
 
-      // Gestion des doublons renvoyés par le serveur
-      if (response.duplicates && response.duplicates.length > 0) {
-        toast.warning(`${response.duplicates.length} fichier(s) ignoré(s) car déjà existant(s).`);
+  const isFiltered = useMemo(() => 
+    Object.values(filters).some(v => v !== ""), 
+  [filters]);
+
+  /* ======================= FILTRAGE OPTIMISÉ ======================= */
+
+  const filteredDocs = useMemo(() => {
+    return docs.filter((doc) => {
+      const matchesSearch = !filters.search || doc.originalName?.toLowerCase().includes(filters.search.toLowerCase());
+      const matchesCat = !filters.category || doc.category === filters.category;
+      
+      let matchesDate = true;
+      const docDate = new Date(doc.createdAt);
+      if (filters.startDate) matchesDate = matchesDate && docDate >= new Date(filters.startDate);
+      if (filters.endDate) {
+        const end = new Date(filters.endDate);
+        end.setHours(23, 59, 59, 999);
+        matchesDate = matchesDate && docDate <= end;
       }
-
-      toast.success("Opération terminée");
-      setUploadModalOpen(false);
-      setSelectedFiles([]);
-      setCategory("");
-      setDescription("");
-      fetchDocs();
-    } catch (err: any) {
-      const msg = err.response?.data?.message || "Erreur lors de l'envoi";
-      toast.error(msg);
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
-  const handleUpdateDoc = async () => {
-    if (!previewDoc) return;
-    try {
-      await personalDocumentsService.update(previewDoc.id, editForm, token);
-      toast.success("Document mis à jour");
-      setEditMode(false);
-      setPreviewDoc({ ...previewDoc, ...editForm });
-      fetchDocs();
-    } catch {
-      toast.error("Erreur de mise à jour");
-    }
-  };
-
-  const confirmDelete = async () => {
-    try {
-      if (isBulkDelete) {
-        await Promise.all(selectedIds.map(id => personalDocumentsService.remove(id, token)));
-        setSelectedIds([]);
-      } else if (docToDelete) {
-        await personalDocumentsService.remove(docToDelete, token);
-      }
-      toast.success("Suppression effectuée");
-      fetchDocs();
-    } catch {
-      toast.error("Erreur lors de la suppression");
-    } finally {
-      setDeleteModalOpen(false);
-    }
-  };
-
-  /* ======================= PRÉVISUALISATION ======================= */
-  
-  const handleOpenPreview = async (doc: DocumentItem) => {
-    setPreviewDoc(doc);
-    setEditForm({ 
-        originalName: doc.originalName, 
-        category: doc.category || "", 
-        description: doc.description || "" 
+      return matchesSearch && matchesCat && matchesDate;
     });
-    setIsPreviewLoading(true);
-    setEditMode(false);
-    setZoomLevel(1);
+  }, [docs, filters]);
+
+  /* ======================= LOGIQUE DE SÉLECTION ======================= */
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === filteredDocs.length && filteredDocs.length > 0) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filteredDocs.map(d => d.id)));
+    }
+  };
+
+  const toggleSelectOne = (id: string) => {
+    const newSet = new Set(selectedIds);
+    if (newSet.has(id)) newSet.delete(id);
+    else newSet.add(id);
+    setSelectedIds(newSet);
+  };
+
+  /* ======================= GESTION FICHIERS ======================= */
+
+  const handleOpenPreview = async (doc: DocumentItem) => {
+    setPreview(prev => ({ ...prev, doc, loading: true, zoom: 1, editMode: false }));
+    setEditForm({ originalName: doc.originalName, category: doc.category || "", description: doc.description || "" });
+    
     try {
       const blob = await personalDocumentsService.getFileBlob(doc.id, token);
       const url = window.URL.createObjectURL(blob);
-      if (previewUrl) window.URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(url);
+      setPreview(prev => {
+        if (prev.url) window.URL.revokeObjectURL(prev.url);
+        return { ...prev, url, loading: false };
+      });
     } catch {
-      toast.error("Impossible de charger l'aperçu");
-      setPreviewDoc(null);
-    } finally {
-      setIsPreviewLoading(false);
+      toast.error("Échec de l'aperçu");
+      setPreview(prev => ({ ...prev, doc: null, loading: false }));
     }
   };
 
   const closePreview = () => {
-    if (previewUrl) window.URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(null);
-    setPreviewDoc(null);
+    if (preview.url) window.URL.revokeObjectURL(preview.url);
+    setPreview({ doc: null, url: null, loading: false, zoom: 1, editMode: false });
   };
 
-  const handlePrint = () => {
-    if (previewUrl) {
-      const printWindow = window.open(previewUrl, '_blank');
-      if (printWindow) printWindow.print();
+  const confirmDelete = async () => {
+    try {
+      if (deleteModal.bulk) {
+        await Promise.all(Array.from(selectedIds).map(id => personalDocumentsService.remove(id, token)));
+        setSelectedIds(new Set());
+      } else if (deleteModal.id) {
+        await personalDocumentsService.remove(deleteModal.id, token);
+      }
+      toast.success("Supprimé");
+      fetchDocs();
+    } catch {
+      toast.error("Erreur lors de la suppression");
+    } finally {
+      setDeleteModal({ open: false, id: null, bulk: false });
     }
   };
-
-  /* ======================= FORMATTAGE ======================= */
-  
-  const filteredDocs = useMemo(() => {
-    return docs.filter((doc) => {
-      const matchesSearch = !searchTerm || doc.originalName?.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesCategory = !filterCategory || doc.category === filterCategory;
-      const matchesDate = !filterDate || new Date(doc.createdAt).toISOString().split('T')[0] === filterDate;
-      const matchesSize = !filterSize || (
-        filterSize === "small" ? doc.size < 1000000 : 
-        filterSize === "medium" ? (doc.size >= 1000000 && doc.size < 10000000) : doc.size >= 10000000
-      );
-      return matchesSearch && matchesCategory && matchesDate && matchesSize;
-    });
-  }, [docs, searchTerm, filterCategory, filterDate, filterSize]);
 
   const formatSize = (bytes: number) => {
     if (!bytes) return "0 B";
@@ -237,90 +190,115 @@ const PrivateSpace: React.FC = () => {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto flex flex-col h-screen overflow-hidden">
+    <div className="p-6 max-w-7xl mx-auto flex flex-col h-screen bg-white">
       
       {/* HEADER */}
-      <div className="flex justify-between items-center mb-6 shrink-0">
-        <div>
-            <h1 className="text-3xl font-bold flex items-center gap-3 text-slate-800">
-              <Lock className="text-blue-600 w-8 h-8" /> Espace privé
-            </h1>
-        </div>
-        <Button onClick={() => setUploadModalOpen(true)} className="bg-blue-600 hover:bg-blue-700 shadow-lg">
-          <FilePlus className="w-4 h-4 mr-2" /> Ajouter
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+        <h1 className="text-3xl font-bold flex items-center gap-3 text-slate-800">
+          <Lock className="text-blue-600 w-8 h-8" /> Espace privé
+        </h1>
+        <Button onClick={() => setUploadModalOpen(true)} className="bg-blue-600 hover:bg-blue-700 shadow-md">
+          <FilePlus className="w-4 h-4 mr-2" /> Nouveau document
         </Button>
       </div>
 
-      {/* TOOLBAR */}
-      <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 mb-4 shrink-0 space-y-3">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <div className="relative col-span-1 md:col-span-1">
+      {/* FILTERS TOOLBAR */}
+      <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 mb-4 space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="relative lg:col-span-2">
             <Search className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
-            <Input placeholder="Rechercher..." className="pl-10 bg-white" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+            <Input 
+              placeholder="Rechercher un document..." 
+              className="pl-10 bg-white" 
+              value={filters.search} 
+              onChange={(e) => setFilters({...filters, search: e.target.value})} 
+            />
           </div>
-          <Input type="date" className="bg-white" value={filterDate} onChange={(e) => setFilterDate(e.target.value)} />
-          <select className="h-10 border rounded-md px-3 bg-white text-sm" value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
-              <option value="">Toutes catégories</option>
-              {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+          <select 
+            className="h-10 border rounded-md px-3 bg-white text-sm focus:ring-2 ring-blue-500" 
+            value={filters.category} 
+            onChange={(e) => setFilters({...filters, category: e.target.value})}
+          >
+            <option value="">Toutes catégories</option>
+            {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
-          <select className="h-10 border rounded-md px-3 bg-white text-sm" value={filterSize} onChange={(e) => setFilterSize(e.target.value as any)}>
-              <option value="">Toutes tailles</option>
-              <option value="small">Petit (&lt; 1 Mo)</option>
-              <option value="medium">Moyen (1-10 Mo)</option>
-              <option value="large">Gros (&gt; 10 Mo)</option>
-          </select>
+          <Input type="date" className="bg-white" value={filters.startDate} onChange={(e) => setFilters({...filters, startDate: e.target.value})} />
+          <div className="flex gap-2">
+            <Input type="date" className="bg-white" value={filters.endDate} onChange={(e) => setFilters({...filters, endDate: e.target.value})} />
+            {isFiltered && (
+              <Button variant="outline" size="icon" onClick={handleResetFilters} title="Réinitialiser">
+                <RotateCcw className="w-4 h-4 text-slate-500" />
+              </Button>
+            )}
+          </div>
         </div>
-        {selectedIds.length > 0 && (
-            <div className="flex items-center gap-2 bg-blue-50 p-2 rounded-lg border border-blue-100 animate-in slide-in-from-top-1">
-                <span className="text-xs font-bold text-blue-700 ml-2">{selectedIds.length} sélectionné(s)</span>
-                <Button size="sm" variant="destructive" onClick={() => {setIsBulkDelete(true); setDeleteModalOpen(true);}} className="h-7 px-3">
-                    <Trash2 className="w-3.5 h-3.5 mr-1" /> Supprimer la sélection
-                </Button>
-            </div>
+        
+        {/* MULTI-SELECTION BAR */}
+        {selectedIds.size > 0 && (
+          <div className="flex items-center gap-2 bg-blue-600 text-white p-2 px-4 rounded-lg animate-in fade-in zoom-in duration-200">
+            <span className="text-sm font-bold">{selectedIds.size} sélectionné(s)</span>
+            <div className="flex-1" />
+            <Button size="sm" variant="secondary" onClick={() => setDeleteModal({ open: true, id: null, bulk: true })}>
+              <Trash2 className="w-3.5 h-3.5 mr-2" /> Supprimer la sélection
+            </Button>
+            <Button size="sm" variant="ghost" className="text-white hover:bg-blue-700" onClick={() => setSelectedIds(new Set())}>
+              Annuler
+            </Button>
+          </div>
         )}
       </div>
 
-      {/* TABLEAU */}
+      {/* DATA TABLE */}
       <div className="flex-1 border rounded-xl bg-white shadow-sm overflow-hidden flex flex-col">
-        <div className="overflow-y-auto flex-1">
+        <div className="overflow-auto flex-1">
           <table className="w-full text-sm border-separate border-spacing-0">
-            <thead className="sticky top-0 z-20 bg-slate-50 border-b">
+            <thead className="sticky top-0 z-20 bg-slate-50/90 backdrop-blur-sm border-b">
               <tr>
-                <th className="p-4 w-12 text-center border-b">
-                  <Checkbox checked={filteredDocs.length > 0 && selectedIds.length === filteredDocs.length} 
-                    onCheckedChange={() => setSelectedIds(selectedIds.length === filteredDocs.length ? [] : filteredDocs.map(d => d.id))} />
+                <th className="p-4 w-12 border-b">
+                  <Checkbox 
+                    checked={filteredDocs.length > 0 && selectedIds.size === filteredDocs.length} 
+                    onCheckedChange={toggleSelectAll} 
+                  />
                 </th>
                 <th className="p-4 text-left font-semibold text-slate-600 border-b">Nom</th>
                 <th className="p-4 text-center font-semibold text-slate-600 border-b">Catégorie</th>
+                <th className="p-4 text-center font-semibold text-slate-600 border-b">Date</th>
                 <th className="p-4 text-center font-semibold text-slate-600 border-b">Taille</th>
                 <th className="p-4 text-right border-b">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan={5} className="py-20 text-center"><Loader2 className="animate-spin mx-auto text-blue-600" /></td></tr>
+                <tr><td colSpan={6} className="py-20 text-center"><Loader2 className="animate-spin mx-auto text-blue-600 w-8 h-8" /></td></tr>
+              ) : filteredDocs.length === 0 ? (
+                <tr><td colSpan={6} className="py-20 text-center text-slate-400">Aucun document trouvé</td></tr>
               ) : filteredDocs.map((doc) => (
-                <tr key={doc.id} className="group hover:bg-slate-50/80 transition-colors">
+                <tr key={doc.id} className={`group hover:bg-blue-50/50 transition-colors ${selectedIds.has(doc.id) ? 'bg-blue-50/30' : ''}`}>
                   <td className="p-4 text-center">
-                    <Checkbox checked={selectedIds.includes(doc.id)} onCheckedChange={() => setSelectedIds(prev => prev.includes(doc.id) ? prev.filter(id => id !== doc.id) : [...prev, doc.id])} />
+                    <Checkbox checked={selectedIds.has(doc.id)} onCheckedChange={() => toggleSelectOne(doc.id)} />
                   </td>
-                  <td className="p-4 cursor-pointer" onClick={() => handleOpenPreview(doc)}>
+                  <td className="p-4 cursor-pointer font-medium text-slate-700" onClick={() => handleOpenPreview(doc)}>
                     <div className="flex items-center gap-3">
                       <img src={getFileIcon(doc.originalName)} className="w-8 h-8 object-contain" alt="" />
-                      <span className="font-medium text-slate-700">{doc.originalName}</span>
+                      <span className="truncate max-w-xs">{doc.originalName}</span>
                     </div>
                   </td>
                   <td className="p-4 text-center">
-                    <Badge variant="outline" className="font-normal">{doc.category}</Badge>
+                    <Badge variant="outline" className="bg-white">{doc.category}</Badge>
                   </td>
-                  <td className="p-4 text-center text-slate-500">{formatSize(doc.size)}</td>
+                  <td className="p-4 text-center text-slate-500 whitespace-nowrap">
+                    {new Date(doc.createdAt).toLocaleDateString()}
+                  </td>
+                  <td className="p-4 text-center text-slate-400 font-mono text-xs">{formatSize(doc.size)}</td>
                   <td className="p-4 text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button size="icon" variant="ghost"><MoreVertical className="w-4 h-4" /></Button></DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
+                      <DropdownMenuContent align="end" className="w-40">
                         <DropdownMenuItem onClick={() => handleOpenPreview(doc)}><Eye className="w-4 h-4 mr-2" /> Aperçu</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => personalDocumentsService.download(doc.id, token, doc.originalName)}><Download className="w-4 h-4 mr-2" /> Télécharger</DropdownMenuItem>
-                        <DropdownMenuItem className="text-red-600" onClick={() => { setDocToDelete(doc.id); setIsBulkDelete(false); setDeleteModalOpen(true); }}><Trash2 className="w-4 h-4 mr-2" /> Supprimer</DropdownMenuItem>
+                        <DropdownMenuItem className="text-red-600" onClick={() => setDeleteModal({ open: true, id: doc.id, bulk: false })}>
+                          <Trash2 className="w-4 h-4 mr-2" /> Supprimer
+                        </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </td>
@@ -331,108 +309,85 @@ const PrivateSpace: React.FC = () => {
         </div>
       </div>
 
-      {/* ================= MODAL PRÉVISUALISATION + OUTILS ================= */}
-      {previewDoc && (
-        <div className="fixed inset-0 bg-slate-900/95 backdrop-blur-md flex items-center justify-center z-[100] animate-in fade-in duration-300">
-          <div className="bg-white w-full h-full flex flex-col overflow-hidden">
-            
-            {/* BARRE HAUTE */}
-            <div className="flex justify-between items-center p-3 border-b bg-white shrink-0">
+      {/* FULLSCREEN PREVIEW MODAL */}
+      {preview.doc && (
+        <div className="fixed inset-0 bg-slate-900/95 backdrop-blur-md flex items-center justify-center z-[100] animate-in fade-in duration-200">
+          <div className="bg-white w-full h-full flex flex-col">
+            <div className="flex justify-between items-center p-3 border-b bg-white shadow-sm z-10">
               <div className="flex items-center gap-4">
                 <Button variant="ghost" size="icon" onClick={closePreview} className="rounded-full"><X className="w-5 h-5" /></Button>
                 <div className="flex items-center gap-3 border-l pl-4">
-                  <img src={getFileIcon(previewDoc.originalName)} className="w-6 h-6" alt="" />
-                  <h3 className="font-bold text-slate-800 truncate max-w-[300px]">{previewDoc.originalName}</h3>
+                  <img src={getFileIcon(preview.doc.originalName)} className="w-6 h-6" alt="" />
+                  <h3 className="font-bold text-slate-800 truncate max-w-[200px] sm:max-w-md">{preview.doc.originalName}</h3>
                 </div>
               </div>
-
               <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" onClick={handlePrint}><Printer className="w-4 h-4 mr-2" /> Imprimer</Button>
-                <Button variant="outline" size="sm" onClick={() => personalDocumentsService.download(previewDoc.id, token, previewDoc.originalName)}><Download className="w-4 h-4 mr-2" /> Télécharger</Button>
-                <Button size="sm" className="bg-blue-600" onClick={() => setEditMode(!editMode)}>{editMode ? "Annuler" : "Modifier"}</Button>
+                <Button variant="outline" size="sm" className="hidden sm:flex" onClick={() => window.print()}><Printer className="w-4 h-4 mr-2" /> Imprimer</Button>
+                <Button size="sm" className="bg-blue-600" onClick={() => setPreview(p => ({ ...p, editMode: !p.editMode }))}>
+                  {preview.editMode ? "Fermer l'édition" : "Modifier"}
+                </Button>
               </div>
             </div>
 
             <div className="flex flex-1 overflow-hidden">
-              {/* ZONE APERÇU */}
-              <div className="flex-1 bg-slate-100 relative overflow-auto flex items-center justify-center p-6">
-                {isPreviewLoading ? (
+              {/* VIEWER */}
+              <div className="flex-1 bg-slate-100 relative overflow-hidden flex items-center justify-center">
+                {preview.loading ? (
                   <Loader2 className="w-10 h-10 animate-spin text-blue-600" />
                 ) : (
-                  <div className="transition-transform duration-200" style={{ transform: `scale(${zoomLevel})` }}>
-                     {previewUrl && (
+                  <div className="w-full h-full overflow-auto flex items-center justify-center p-4">
+                    <div className="transition-transform duration-200 origin-center" style={{ transform: `scale(${preview.zoom})` }}>
+                      {preview.url && (
                         (() => {
-                          const ext = previewDoc.originalName?.split('.').pop()?.toLowerCase() || '';
-                          if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
-                            return <img src={previewUrl} className="max-w-full max-h-[80vh] shadow-2xl bg-white p-2" alt="" />;
-                          }
-                          if (ext === 'pdf') {
-                            return <iframe src={`${previewUrl}#toolbar=0`} className="w-[70vw] h-[80vh] border-none bg-white shadow-lg" title="PDF" />;
-                          }
-                          return <div className="text-center p-10 bg-white rounded-lg shadow-lg">Aperçu non disponible pour ce format</div>;
+                          const ext = preview.doc?.originalName.split('.').pop()?.toLowerCase();
+                          if (['jpg', 'jpeg', 'png', 'webp'].includes(ext!)) return <img src={preview.url} className="max-w-full max-h-[85vh] shadow-2xl rounded" alt="" />;
+                          if (ext === 'pdf') return <iframe src={`${preview.url}#toolbar=0`} className="w-[80vw] h-[85vh] border-none bg-white rounded shadow-2xl" />;
+                          return <div className="p-20 bg-white rounded-xl shadow-xl text-center">Aucun aperçu disponible</div>;
                         })()
-                     )}
+                      )}
+                    </div>
                   </div>
                 )}
-                
-                {/* CONTRÔLES ZOOM */}
-                <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center bg-white shadow-xl rounded-full p-1 border">
-                    <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => setZoomLevel(z => Math.max(z - 0.2, 0.5))}><ZoomOut className="w-4 h-4" /></Button>
-                    <span className="text-xs font-bold w-12 text-center">{Math.round(zoomLevel * 100)}%</span>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => setZoomLevel(z => Math.min(z + 0.2, 3))}><ZoomIn className="w-4 h-4" /></Button>
+                <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center bg-white shadow-2xl rounded-full p-1 border">
+                  <Button variant="ghost" size="icon" onClick={() => setPreview(p => ({...p, zoom: Math.max(p.zoom - 0.2, 0.5)}))}><ZoomOut className="w-4 h-4" /></Button>
+                  <span className="text-[10px] font-bold w-10 text-center">{Math.round(preview.zoom * 100)}%</span>
+                  <Button variant="ghost" size="icon" onClick={() => setPreview(p => ({...p, zoom: Math.min(p.zoom + 0.2, 3)}))}><ZoomIn className="w-4 h-4" /></Button>
                 </div>
               </div>
 
-              {/* BARRE LATÉRALE D'OUTILS */}
-              <div className="w-80 border-l bg-slate-50 overflow-y-auto hidden lg:block">
-                <div className="p-6 space-y-8">
-                  <div>
-                    <div className="flex items-center gap-2 mb-4 text-slate-800"><Info className="w-4 h-4" /><h4 className="font-bold text-sm uppercase">Détails</h4></div>
+              {/* SIDEBAR DÉTAILS */}
+              <div className={`w-80 border-l bg-slate-50 flex-col transition-all ${preview.editMode || true ? 'flex' : 'hidden lg:flex'}`}>
+                <div className="p-6 space-y-6 overflow-y-auto">
+                  <section>
+                    <div className="flex items-center gap-2 mb-4 text-slate-800"><Info className="w-4 h-4" /><h4 className="font-bold text-xs uppercase tracking-wider">Propriétés</h4></div>
                     <div className="space-y-4">
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-500 uppercase">Nom du fichier</label>
-                        {editMode ? <Input value={editForm.originalName} onChange={(e) => setEditForm({...editForm, originalName: e.target.value})} /> : <p className="text-sm font-medium break-all">{previewDoc.originalName}</p>}
+                        <label className="text-[10px] font-bold text-slate-400 uppercase">Nom</label>
+                        {preview.editMode ? <Input value={editForm.originalName} onChange={(e) => setEditForm({...editForm, originalName: e.target.value})} /> : <p className="text-sm font-semibold">{preview.doc.originalName}</p>}
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-500 uppercase">Catégorie</label>
-                        {editMode ? (
+                        <label className="text-[10px] font-bold text-slate-400 uppercase">Catégorie</label>
+                        {preview.editMode ? (
                           <select className="w-full h-9 border rounded-md px-2 text-sm bg-white" value={editForm.category} onChange={(e) => setEditForm({...editForm, category: e.target.value})}>
                             {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                           </select>
-                        ) : <Badge variant="secondary">{previewDoc.category}</Badge>}
+                        ) : <div className="pt-1"><Badge variant="secondary">{preview.doc.category}</Badge></div>}
                       </div>
-                      <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-500 uppercase">Description</label>
-                        {editMode ? <textarea className="w-full border rounded-md p-2 text-sm h-20" value={editForm.description} onChange={(e) => setEditForm({...editForm, description: e.target.value})} /> : <p className="text-sm text-slate-600 italic">{previewDoc.description || "Aucune note."}</p>}
-                      </div>
-                      {editMode && <Button className="w-full bg-green-600 hover:bg-green-700" onClick={handleUpdateDoc}><Save className="w-4 h-4 mr-2" /> Enregistrer</Button>}
+                      {preview.editMode && (
+                        <Button className="w-full bg-green-600 hover:bg-green-700 h-9" onClick={async () => {
+                          await personalDocumentsService.update(preview.doc!.id, editForm, token);
+                          toast.success("Mis à jour");
+                          fetchDocs();
+                          setPreview(p => ({...p, editMode: false, doc: {...p.doc!, ...editForm}}));
+                        }}><Save className="w-4 h-4 mr-2" /> Enregistrer</Button>
+                      )}
                     </div>
-                  </div>
-
+                  </section>
                   <hr />
-
-                  <div>
-                    <div className="flex items-center gap-2 mb-4 text-slate-800"><HardDrive className="w-4 h-4" /><h4 className="font-bold text-sm uppercase">Infos techniques</h4></div>
-                    <div className="grid grid-cols-1 gap-3">
-                      <div className="p-3 bg-white rounded border text-xs">
-                        <span className="text-slate-400 block mb-1 uppercase text-[9px]">Poids du fichier</span>
-                        <span className="font-bold">{formatSize(previewDoc.size)}</span>
-                      </div>
-                      <div className="p-3 bg-white rounded border text-xs">
-                        <span className="text-slate-400 block mb-1 uppercase text-[9px]">Date de création</span>
-                        <span className="font-bold">{new Date(previewDoc.createdAt).toLocaleString()}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-4 space-y-2">
-                     <Button variant="outline" className="w-full justify-start text-slate-600" onClick={() => { navigator.clipboard.writeText(previewDoc.originalName); toast.success("Copié !"); }}>
-                       <Share2 className="w-4 h-4 mr-3" /> Partager le nom
-                     </Button>
-                     <Button variant="outline" className="w-full justify-start text-red-600 hover:bg-red-50 border-red-100" onClick={() => { closePreview(); setDocToDelete(previewDoc.id); setDeleteModalOpen(true); }}>
-                       <Trash2 className="w-4 h-4 mr-3" /> Supprimer définitivement
-                     </Button>
-                  </div>
+                  <section className="space-y-3">
+                    <div className="flex justify-between text-xs text-slate-500"><span>Taille</span><span className="font-bold">{formatSize(preview.doc.size)}</span></div>
+                    <div className="flex justify-between text-xs text-slate-500"><span>Créé le</span><span className="font-bold">{new Date(preview.doc.createdAt).toLocaleDateString()}</span></div>
+                  </section>
                 </div>
               </div>
             </div>
@@ -440,40 +395,61 @@ const PrivateSpace: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL UPLOAD */}
-      <Dialog open={uploadModalOpen} onOpenChange={(open) => !isUploading && setUploadModalOpen(open)}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Nouveau document</DialogTitle></DialogHeader>
+      {/* DIALOGS (UPLOAD & DELETE) */}
+      <Dialog open={uploadModalOpen} onOpenChange={(open) => !uploadState.isUploading && setUploadModalOpen(open)}>
+        <DialogContent className="sm:max-w-[450px]">
+          <DialogHeader><DialogTitle>Téléverser des documents</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
-            <div className={`p-8 border-2 border-dashed rounded-xl text-center cursor-pointer transition-colors ${selectedFiles.length ? 'border-blue-400 bg-blue-50' : 'border-slate-200'}`}>
-                <input type="file" id="up" multiple className="hidden" disabled={isUploading} onChange={(e) => e.target.files && setSelectedFiles(Array.from(e.target.files))} />
-                <label htmlFor="up" className="cursor-pointer flex flex-col items-center gap-2">
-                    <FilePlus className="w-8 h-8 text-slate-400" />
-                    <span className="text-sm font-medium">{selectedFiles.length ? `${selectedFiles.length} fichier(s) prêt(s)` : "Choisir des fichiers"}</span>
-                </label>
+            <div className={`group p-8 border-2 border-dashed rounded-xl text-center cursor-pointer transition-all ${uploadState.files.length ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:border-blue-400'}`}>
+              <input type="file" id="bulk-up" multiple className="hidden" disabled={uploadState.isUploading} onChange={(e) => e.target.files && setUploadState(s => ({...s, files: Array.from(e.target.files!)}))} />
+              <label htmlFor="bulk-up" className="cursor-pointer flex flex-col items-center gap-3">
+                <FilePlus className={`w-10 h-10 ${uploadState.files.length ? 'text-blue-600' : 'text-slate-300'}`} />
+                <div>
+                  <p className="text-sm font-bold text-slate-700">{uploadState.files.length ? `${uploadState.files.length} fichiers sélectionnés` : "Glissez vos fichiers ici"}</p>
+                  <p className="text-xs text-slate-400 mt-1">PDF, JPG, PNG (Max 10MB)</p>
+                </div>
+              </label>
             </div>
-            <select className="w-full h-10 border rounded-md px-3 text-sm" value={category} onChange={(e) => setCategory(e.target.value)}>
-                <option value="">Sélectionner une catégorie *</option>
-                {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+            <select className="w-full h-11 border rounded-md px-3 text-sm bg-white focus:ring-2 ring-blue-500" value={uploadState.category} onChange={(e) => setUploadState(s => ({...s, category: e.target.value}))}>
+              <option value="">Choisir une catégorie *</option>
+              {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
-            <Input placeholder="Description (optionnelle)" value={description} onChange={(e) => setDescription(e.target.value)} />
-            {isUploading && <Progress value={uploadProgress} className="h-2" />}
+            {uploadState.isUploading && (
+              <div className="space-y-2">
+                <Progress value={uploadState.progress} className="h-2" />
+                <p className="text-[10px] text-center text-slate-500 font-bold uppercase tracking-widest">Envoi en cours... {uploadState.progress}%</p>
+              </div>
+            )}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setUploadModalOpen(false)} disabled={isUploading}>Annuler</Button>
-            <Button onClick={handleUpload} disabled={isUploading || !selectedFiles.length || !category} className="bg-blue-600">Lancer l'envoi</Button>
+            <Button variant="ghost" onClick={() => setUploadModalOpen(false)} disabled={uploadState.isUploading}>Annuler</Button>
+            <Button onClick={async () => {
+              if (!uploadState.files.length || !uploadState.category) return;
+              setUploadState(s => ({...s, isUploading: true}));
+              try {
+                await personalDocumentsService.upload(uploadState.files, token, { category: uploadState.category, description: uploadState.description }, (ev) => {
+                   if (ev.total) setUploadState(s => ({...s, progress: Math.round((ev.loaded * 100) / ev.total!)}));
+                });
+                toast.success("Documents ajoutés");
+                fetchDocs();
+                setUploadModalOpen(false);
+                setUploadState({ files: [], category: "", description: "", isUploading: false, progress: 0 });
+              } catch { toast.error("Erreur upload"); }
+              finally { setUploadState(s => ({...s, isUploading: false})); }
+            }} disabled={uploadState.isUploading || !uploadState.files.length || !uploadState.category} className="bg-blue-600">Démarrer</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* MODAL SUPPRESSION */}
-      <Dialog open={deleteModalOpen} onOpenChange={setDeleteModalOpen}>
+      <Dialog open={deleteModal.open} onOpenChange={(o) => setDeleteModal(p => ({...p, open: o}))}>
         <DialogContent className="sm:max-w-[400px]">
-          <DialogHeader><DialogTitle className="text-red-600">Suppression</DialogTitle></DialogHeader>
-          <DialogDescription>Êtes-vous sûr de vouloir supprimer définitivement ces éléments ? Cette action est irréversible.</DialogDescription>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeleteModalOpen(false)}>Annuler</Button>
-            <Button variant="destructive" onClick={confirmDelete}>Confirmer</Button>
+          <DialogHeader><DialogTitle className="text-red-600 flex items-center gap-2"><Trash2 className="w-5 h-5" /> Confirmation</DialogTitle></DialogHeader>
+          <DialogDescription className="py-2">
+            Êtes-vous sûr de vouloir supprimer {deleteModal.bulk ? `ces ${selectedIds.size} éléments` : "ce document"} ? Cette opération est définitive.
+          </DialogDescription>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="ghost" onClick={() => setDeleteModal({ open: false, id: null, bulk: false })}>Annuler</Button>
+            <Button variant="destructive" onClick={confirmDelete} className="bg-red-600">Supprimer définitivement</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
