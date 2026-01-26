@@ -1,18 +1,24 @@
 import { authService } from './authService';
 
-// 🔹 Type des permissions (Aligné sur le backend : upload, view, delete, download)
-export type Permission = 'upload' | 'view' | 'delete' | 'download' | 'manage_users' | 'manage_roles';
+// 🔹 Types des permissions
+export type Permission =
+  | 'upload'
+  | 'view'
+  | 'delete'
+  | 'download'
+  | 'manage_users'
+  | 'manage_roles';
 
-// 🔹 Interface pour le Département
+// 🔹 Interface Département
 export interface Department {
   id: string;
   name: string;
 }
 
-// 🔹 Interface pour le Rôle
+// 🔹 Interface Rôle
 export interface Role {
   id: number;
-  name: string; 
+  name: string;
   description: string | null;
   permissions: Permission[];
   userCount?: number;
@@ -23,54 +29,54 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  role: Role; 
+  role: Role;
   company?: {
     id: string;
     name: string;
   } | null;
-  department?: Department | null; // ✅ AJOUTÉ
+  department?: Department | null;
   createdAt: string;
   isActive: boolean;
-  hasPrivateSpaceAccess: boolean; 
+  hasPrivateSpaceAccess: boolean;
 }
 
-// 🔹 Payloads
+// 🔹 Payload Création Utilisateur
 export interface CreateUserPayload {
   name: string;
   email: string;
   password?: string;
-  roleId: number; 
+  roleId: number;
   companyId?: string;
-  departmentId?: string; // ✅ AJOUTÉ
+  departmentId?: string;
   isActive?: boolean;
   hasPrivateSpaceAccess?: boolean;
 }
 
+// 🔹 Payload Mise à jour Utilisateur
 export interface UpdateUserPayload {
   name?: string;
   email?: string;
   password?: string;
   roleId?: number;
-  departmentId?: string; // ✅ AJOUTÉ
+  departmentId?: string;
   isActive?: boolean;
   hasPrivateSpaceAccess?: boolean;
 }
 
+// 🔹 URL API
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
-// Configuration des headers
+// 🔹 Headers avec token
 const getAuthHeaders = () => {
   const token = authService.getToken();
   if (!token) throw new Error('Session expirée ou token manquant');
   return {
     'Content-Type': 'application/json',
-    'Authorization': `Bearer ${token}`,
+    Authorization: `Bearer ${token}`,
   };
 };
 
-/**
- * Helper pour gérer les réponses API
- */
+// 🔹 Gestion réponse API
 async function handleResponse(res: Response) {
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -81,8 +87,9 @@ async function handleResponse(res: Response) {
   return res.json();
 }
 
+// 🔹 usersService
 export const usersService = {
-  // 🔹 Récupérer mon profil
+  // Mon profil
   getMe: async (): Promise<User> => {
     const res = await fetch(`${API_URL}/users/me`, {
       headers: getAuthHeaders(),
@@ -90,15 +97,39 @@ export const usersService = {
     return handleResponse(res);
   },
 
-  // 🔹 Récupérer les utilisateurs d'une entreprise
-  getUsersByCompany: async (companyId: string): Promise<User[]> => {
-    const res = await fetch(`${API_URL}/users/company/${companyId}`, {
+  /**
+   * 🔹 Utilisateurs d'une entreprise
+   * CORRIGÉ : N'utilise plus companyId dans l'URL (géré par le backend via req.user)
+   * @param departmentId ID optionnel du département pour filtrer
+   */
+  getUsersByCompany: async (departmentId?: string): Promise<User[]> => {
+    // Construction de l'URL avec query parameter si departmentId fourni
+    const url = departmentId 
+      ? `${API_URL}/users/company?departmentId=${departmentId}`
+      : `${API_URL}/users/company`;
+
+    const res = await fetch(url, {
       headers: getAuthHeaders(),
     });
     return handleResponse(res);
   },
 
-  // 🔹 Créer un utilisateur
+  /**
+   * 🔹 ALTERNATIVE : Si vous voulez garder departmentId dans l'URL
+   * Utilisez cette méthode à la place
+   */
+  getUsersByCompanyAlt: async (departmentId?: string): Promise<User[]> => {
+    const url = departmentId 
+      ? `${API_URL}/users/company/${departmentId}`
+      : `${API_URL}/users/company`;
+
+    const res = await fetch(url, {
+      headers: getAuthHeaders(),
+    });
+    return handleResponse(res);
+  },
+
+  // Créer un utilisateur
   createUser: async (data: CreateUserPayload): Promise<User> => {
     const res = await fetch(`${API_URL}/users`, {
       method: 'POST',
@@ -108,10 +139,9 @@ export const usersService = {
     return handleResponse(res);
   },
 
-  // 🔹 Mettre à jour un utilisateur
+  // Mettre à jour un utilisateur
   updateUser: async (id: string, data: UpdateUserPayload): Promise<User> => {
     const endpoint = id === 'me' ? `${API_URL}/users/me` : `${API_URL}/users/${id}`;
-    
     const res = await fetch(endpoint, {
       method: 'PATCH',
       headers: getAuthHeaders(),
@@ -120,7 +150,7 @@ export const usersService = {
     return handleResponse(res);
   },
 
-  // 🔹 Supprimer un utilisateur
+  // Supprimer un utilisateur
   deleteUser: async (id: string): Promise<{ message: string }> => {
     const res = await fetch(`${API_URL}/users/${id}`, {
       method: 'DELETE',
@@ -129,12 +159,15 @@ export const usersService = {
     return handleResponse(res);
   },
 
-  // 🔹 Changer son propre mot de passe
-  changePassword: async (currentPassword: string, newPassword: string): Promise<{ message: string }> => {
+  // Changer son mot de passe
+  changePassword: async (
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ message: string }> => {
     const res = await fetch(`${API_URL}/users/me/password`, {
       method: 'PATCH',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ current: currentPassword, next: newPassword }), // Vérifiez si votre backend attend 'current/next' ou 'currentPassword/newPassword'
+      body: JSON.stringify({ currentPassword, newPassword }),
     });
     return handleResponse(res);
   },
