@@ -21,8 +21,6 @@ const PRESET_COLORS = [
 
 const Categories = () => {
   const navigate = useNavigate();
-  // On garde isAdmin au cas où vous en auriez besoin pour d'autres logiques, 
-  // mais on ne l'utilise plus pour masquer les boutons.
   const roleName = authService.getRoleName()?.toUpperCase() || "";
   const isAdmin = roleName === "ADMIN" || roleName === "SUPER_ADMIN";
 
@@ -43,10 +41,11 @@ const Categories = () => {
   const fetchCategories = async () => {
     try {
       setLoading(true);
-      const res = await CategoryService.getAll();
-      setCategories(res.data as any[]);
-    } catch {
-      toast.error("Erreur lors du chargement des catégories");
+      // ✅ Le nouveau service renvoie directement le tableau
+      const data = await CategoryService.getAll();
+      setCategories(Array.isArray(data) ? data : []);
+    } catch (error: any) {
+      toast.error(error.message || "Erreur lors du chargement des catégories");
     } finally {
       setLoading(false);
     }
@@ -63,13 +62,15 @@ const Categories = () => {
     }
 
     try {
-      const res = await CategoryService.create(newCat);
-      setCategories([res.data, ...categories]);
+      const createdCategory = await CategoryService.create(newCat);
+      // ✅ Mise à jour locale de l'état
+      setCategories((prev) => [createdCategory, ...prev]);
       toast.success("Catégorie ajoutée");
       setNewCat({ name: "", description: "", color: "bg-blue-500" });
       setIsAddOpen(false);
     } catch (error: any) {
-      toast.error("Erreur lors de l'ajout");
+      // ✅ Affiche "Cette catégorie existe déjà" si c'est le cas
+      toast.error(error.message || "Erreur lors de l'ajout");
     }
   };
 
@@ -82,8 +83,7 @@ const Categories = () => {
       setCategories(categories.filter(c => c.id !== id));
       toast.success("Catégorie supprimée");
     } catch (error: any) {
-      const message = error.response?.data?.message || "Erreur lors de la suppression";
-      toast.error(message);
+      toast.error(error.message || "Erreur lors de la suppression");
     }
   };
 
@@ -97,23 +97,24 @@ const Categories = () => {
     if (!editCat || !editCat.name.trim()) return;
 
     try {
-      const res = await CategoryService.update(editCat.id, {
+      const updatedCat = await CategoryService.update(editCat.id, {
         name: editCat.name,
         description: editCat.description,
         color: editCat.color
       });
-      setCategories(categories.map(c => c.id === editCat.id ? res.data : c));
+      setCategories(categories.map(c => c.id === editCat.id ? updatedCat : c));
       toast.success("Catégorie mise à jour");
       setIsEditOpen(false);
       setEditCat(null);
-    } catch {
-      toast.error("Erreur lors de la mise à jour");
+    } catch (error: any) {
+      toast.error(error.message || "Erreur lors de la mise à jour");
     }
   };
 
-  const filtered = categories.filter(c =>
-    c.name?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // ✅ Protection contre le crash "filter of undefined"
+  const filtered = Array.isArray(categories) 
+    ? categories.filter(c => c.name?.toLowerCase().includes(searchTerm.toLowerCase()))
+    : [];
 
   const getActiveCount = (cat: any) => {
     if (Array.isArray(cat.documents)) {
@@ -148,7 +149,6 @@ const Categories = () => {
           <h1 className="text-2xl font-bold tracking-tight">Catégories</h1>
         </div>
 
-        {/* Bouton Nouveau visible pour tout le monde */}
         <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
           <DialogTrigger asChild>
             <Button size="sm" className="gap-2 bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
@@ -206,7 +206,7 @@ const Categories = () => {
           <div className="text-center text-muted-foreground py-10">Chargement...</div>
         ) : filtered.length === 0 ? (
           <div className="text-center text-muted-foreground py-10 border-2 border-dashed rounded-lg">
-            Aucune catégorie.
+            Aucune catégorie trouvée.
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
@@ -214,10 +214,8 @@ const Categories = () => {
               <div
                 key={cat.id}
                 onClick={() => navigate(`/categories/${cat.id}`)}
-                title={cat.description}
                 className="group relative bg-transparent hover:bg-blue-50/50 border border-transparent hover:border-blue-100 rounded-xl p-3 transition-all cursor-pointer flex flex-col items-center justify-center text-center gap-2"
               >
-                {/* Menu d'actions visible pour tout le monde */}
                 <div className="absolute top-0 right-0 opacity-0 group-hover:opacity-100 transition-opacity z-10">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
@@ -240,21 +238,16 @@ const Categories = () => {
                 </div>
 
                 <div className="relative transform transition-transform group-hover:scale-105 duration-200">
-                  <img 
-                    src="/png/folder.png" 
-                    alt="Dossier" 
-                    className="w-16 h-16 object-contain drop-shadow-sm" 
-                  />
-                  
+                  <img src="/png/folder.png" alt="Dossier" className="w-16 h-16 object-contain" />
                   {getActiveCount(cat) > 0 && (
-                     <Badge variant="secondary" className="absolute -bottom-1 -right-1 px-1.5 h-5 min-w-[1.2rem] text-[10px] flex items-center justify-center bg-white border shadow-md z-10">
+                     <Badge variant="secondary" className="absolute -bottom-1 -right-1 px-1.5 h-5 min-w-[1.2rem] text-[10px] flex items-center justify-center bg-white border shadow-md">
                       {getActiveCount(cat)}
                      </Badge>
                   )}
                 </div>
 
                 <div className="w-full flex items-center justify-center gap-2 mt-1">
-                  <div className={cn("w-2 h-2 rounded-full shrink-0 shadow-[0_0_4px_rgba(0,0,0,0.2)]", cat.color || "bg-slate-500")} />
+                  <div className={cn("w-2 h-2 rounded-full shrink-0 shadow-sm", cat.color || "bg-slate-500")} />
                   <span className="text-sm font-medium truncate w-full text-slate-700 group-hover:text-blue-700">
                     {cat.name}
                   </span>
@@ -265,7 +258,6 @@ const Categories = () => {
         )}
       </div>
 
-      {/* Dialogue de modification visible pour tout le monde */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
         <DialogContent>
           <DialogHeader>

@@ -61,9 +61,11 @@ export default function Documents() {
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
 
+  // États de modification
   const [newCategory, setNewCategory] = useState('');
   const [newVisibility, setNewVisibility] = useState<'private' | 'public'>('private');
   const [newTags, setNewTags] = useState('');
+  const [newName, setNewName] = useState(''); // Nom sans extension
 
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
@@ -78,6 +80,9 @@ export default function Documents() {
   });
 
   const isAdmin = authService.isAdmin();
+  // Correction : Utilisation de hasRole(['manager']) car isManager n'existe pas
+  const isManager = authService.hasRole(['manager']);
+  const canChangeVisibility = isAdmin || isManager;
 
   /* ======================= DATA FETCH ======================= */
   const fetchDocuments = async () => {
@@ -117,7 +122,8 @@ export default function Documents() {
   const filteredDocs = useMemo(() => {
     return allDocuments.filter(doc => {
       const matchesSearch = !searchQuery || 
-        (doc.originalName || '').toLowerCase().includes(searchQuery.toLowerCase());
+        (doc.originalName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (doc.tags || []).some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()));
 
       const matchesCategory = !categoryFilter || doc.category?.id === categoryFilter;
 
@@ -284,17 +290,35 @@ export default function Documents() {
 
   const handleUpdate = async () => {
     if (!editingDoc) return;
+
+    // PROTECTION EXTENSION : On récupère l'extension d'origine pour la recoller
+    const lastDotIndex = editingDoc.originalName.lastIndexOf('.');
+    const extension = lastDotIndex !== -1 ? editingDoc.originalName.substring(lastDotIndex) : '';
+    const fullNewName = newName.trim() + extension;
+
+    if (!newName.trim()) {
+      return toast.error("Le nom ne peut pas être vide");
+    }
+
     try {
-      await documentService.update(editingDoc.id, { 
+      const updatePayload: any = { 
+        originalName: fullNewName, 
         categoryId: newCategory, 
-        visibility: newVisibility, 
         tags: newTags 
-      });
+      };
+
+      // Seuls l'admin et le manager peuvent modifier la visibilité
+      if (canChangeVisibility) {
+        updatePayload.visibility = newVisibility;
+      }
+
+      await documentService.update(editingDoc.id, updatePayload);
       toast.success('Document mis à jour');
       fetchDocuments();
       setEditingDoc(null);
-    } catch (error) { 
-      toast.error("Erreur lors de la mise à jour"); 
+    } catch (error: any) { 
+      const errorMsg = error.response?.data?.message || "Erreur lors de la mise à jour";
+      toast.error(errorMsg); 
     }
   };
 
@@ -328,6 +352,12 @@ export default function Documents() {
         <DropdownMenuItem onClick={() => handleSingleDownload(doc)}><Download className="w-4 h-4 mr-2" /> Télécharger</DropdownMenuItem>
         <DropdownMenuItem onClick={() => {
           setEditingDoc(doc);
+          
+          // PROTECTION EXTENSION : On isole le nom pour l'input
+          const lastDotIndex = (doc.originalName || '').lastIndexOf('.');
+          const nameWithoutExt = lastDotIndex !== -1 ? doc.originalName.substring(0, lastDotIndex) : doc.originalName;
+          
+          setNewName(nameWithoutExt);
           setNewCategory(doc.category?.id || '');
           setNewVisibility(doc.visibility || 'private');
           setNewTags(doc.tags?.join(', ') || '');
@@ -338,15 +368,18 @@ export default function Documents() {
           <DropdownMenuItem onClick={() => {
             setConfirmDialog({
               isOpen: true,
-              title: 'Supprimer le document',
-              description: 'Voulez-vous vraiment supprimer ce document ?',
+              title: 'Supprimer les documents',
+              description: `Êtes-vous sûr de vouloir mettre ce document à la corbeille ?`,
               onConfirm: async () => {
                 try {
                   await documentService.delete(doc.id);
                   toast.success("Document supprimé");
                   fetchDocuments();
-                } catch { toast.error("Erreur"); }
-                finally { setConfirmDialog(prev => ({ ...prev, isOpen: false })); }
+                } catch { 
+                  toast.error("Erreur lors de la suppression"); 
+                } finally {
+                  setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+                }
               }
             });
           }} className="text-red-600"><Trash2 className="w-4 h-4 mr-2" /> Supprimer</DropdownMenuItem>
@@ -356,8 +389,7 @@ export default function Documents() {
   );
 
   return (
-    <div className="flex flex-col min-h-screen gap-4 p-4 md:p-6 bg-slate-50/50">
-      {/* 1. HEADER */}
+    <div className="p-4 md:p-8 space-y-6 bg-slate-50/50 min-h-screen">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Mes Documents</h1>
@@ -437,8 +469,8 @@ export default function Documents() {
               toggleSelect={toggleSelect}
               toggleSelectAll={toggleSelectAll}
               handleView={handleView}
-              getFileIcon={getFileIcon}
               formatFileSize={formatFileSize}
+              getFileIcon={getFileIcon}
               ActionMenu={ActionMenu}
             />
           )}
@@ -450,18 +482,24 @@ export default function Documents() {
         </div>
       </Card>
 
-      {/* MODALS */}
+      {/* MODAL DE MODIFICATION */}
       {editingDoc && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
-          <Card className="p-6 w-[400px] flex flex-col gap-4 shadow-2xl">
+          <Card className="p-6 w-[400px] flex flex-col gap-4 shadow-2xl bg-white">
             <div className="flex justify-between items-center border-b pb-2">
                 <h3 className="text-sm font-bold">Modifier le document</h3>
                 <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setEditingDoc(null)}><X className="w-4 h-4" /></Button>
             </div>
-            <div className="space-y-3">
+            
+            <div className="grid gap-3">
+              <div className="grid gap-1">
+                <Label className="text-xs">Nom du fichier</Label>
+                <Input value={newName} onChange={(e) => setNewName(e.target.value)} className="h-9" />
+              </div>
               <div className="grid gap-1">
                 <Label className="text-xs">Catégorie</Label>
                 <select className="w-full border rounded h-9 px-2 text-sm bg-white" value={newCategory} onChange={(e) => setNewCategory(e.target.value)}>
+                  <option value="">Sans catégorie</option>
                   {allCategories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
                 </select>
               </div>
@@ -469,17 +507,27 @@ export default function Documents() {
                 <Label className="text-xs">Tags</Label>
                 <Input value={newTags} onChange={(e) => setNewTags(e.target.value)} className="h-9" placeholder="Tag 1, Tag 2..." />
               </div>
-              <div className="grid gap-1">
-                <Label className="text-xs">Visibilité</Label>
-                <div className="flex gap-4 pt-1">
-                    <label className="flex items-center text-xs gap-2">
-                        <input type="radio" checked={newVisibility === 'private'} onChange={() => setNewVisibility('private')} /> Privé
-                    </label>
-                    <label className="flex items-center text-xs gap-2">
-                        <input type="radio" checked={newVisibility === 'public'} onChange={() => setNewVisibility('public')} /> Public
-                    </label>
-                </div>
-              </div>
+              {canChangeVisibility && (
+  <div className="grid gap-1">
+    <Label className="text-xs">Visibilité</Label>
+    <div className="flex gap-4 pt-1">
+        <label className="flex items-center text-xs gap-2 cursor-pointer">
+            <input 
+              type="radio" 
+              checked={newVisibility === 'private'} 
+              onChange={() => setNewVisibility('private')}
+            /> Privé
+        </label>
+        <label className="flex items-center text-xs gap-2 cursor-pointer">
+            <input 
+              type="radio" 
+              checked={newVisibility === 'public'} 
+              onChange={() => setNewVisibility('public')}
+            /> Public
+        </label>
+    </div>
+  </div>
+)}
             </div>
             <div className="flex justify-end gap-2 mt-2">
               <Button size="sm" variant="outline" onClick={() => setEditingDoc(null)}>Annuler</Button>
@@ -489,6 +537,7 @@ export default function Documents() {
         </div>
       )}
 
+      {/* APERÇU DOCUMENT */}
       {previewDoc && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-[100] p-4">
             <div className="bg-white rounded-xl shadow-2xl w-full max-w-6xl h-[95vh] flex flex-col overflow-hidden">
@@ -546,6 +595,7 @@ export default function Documents() {
         </div>
       )}
 
+      {/* ALERT DIALOG CONFIRMATION */}
       <AlertDialog open={confirmDialog.isOpen} onOpenChange={(open) => setConfirmDialog(prev => ({ ...prev, isOpen: open }))}>
         <AlertDialogContent>
           <AlertDialogHeader>

@@ -1,9 +1,9 @@
 import axios from "axios";
+// ✅ Si l'import direct échoue, on peut utiliser le type interne ou s'en passer
+// car Axios le fournit souvent via l'inférence. 
 
-// Utilisation d'une variable d'environnement pour l'URL si disponible
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
-// Crée une instance Axios
 const api = axios.create({
   baseURL: API_URL,
   headers: {
@@ -11,7 +11,10 @@ const api = axios.create({
   },
 });
 
-// Interceptor pour ajouter automatiquement le token JWT
+/* ======================================================
+    INTERCEPTORS
+   ====================================================== */
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("token");
   if (token && config.headers) {
@@ -20,14 +23,26 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Interceptor pour gérer les erreurs globales (ex: 401)
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    // 1. Gestion de la session
     if (error.response?.status === 401) {
-      console.error("401 Unauthorized - Session expirée");
-      // Optionnel : localStorage.removeItem("token");
+      localStorage.removeItem("token");
     }
+
+    // 2. Extraction du message précis du Backend (NestJS)
+    // On vérifie si NestJS a envoyé un message personnalisé
+    const backendMessage = error.response?.data?.message;
+
+    if (backendMessage) {
+      // Si NestJS renvoie un tableau (validation DTO), on prend le premier.
+      // Sinon on prend le message direct.
+      error.message = Array.isArray(backendMessage) 
+        ? backendMessage[0] 
+        : backendMessage;
+    }
+
     return Promise.reject(error);
   }
 );
@@ -35,43 +50,49 @@ api.interceptors.response.use(
 /* ======================================================
     INTERFACES
    ====================================================== */
+
 export interface CategoryDto {
   name: string;
   description?: string;
   color?: string;
 }
 
+export interface DeleteCategoryResponse {
+  message: string;
+  id: string;
+  name: string;
+}
+
+/* ======================================================
+    SERVICE
+   ====================================================== */
+
 export const CategoryService = {
-  /**
-   * Récupère les catégories du département de l'utilisateur.
-   * Le filtrage est géré côté serveur via le JWT.
-   */
-  getAll: (search?: string) => {
-    return api.get("/categories", {
+  
+  getAll: async (search?: string) => {
+    const response = await api.get<any[]>("/categories", {
       params: search ? { search } : {},
     });
+    return response.data;
   },
 
-  // Récupère une catégorie spécifique (le serveur vérifiera l'accès au département)
-  getOne: (id: string) => {
-    return api.get(`/categories/${id}`);
+  getOne: async (id: string) => {
+    const response = await api.get<any>(`/categories/${id}`);
+    return response.data;
   },
 
-  /**
-   * Crée une catégorie.
-   * Pas besoin d'envoyer companyId ou departmentId, le serveur les injecte.
-   */
-  create: (data: CategoryDto) => {
-    return api.post("/categories", data);
+  create: async (data: CategoryDto) => {
+    const response = await api.post<any>("/categories", data);
+    return response.data;
   },
 
-  // Met à jour une catégorie
-  update: (id: string, data: Partial<CategoryDto>) => {
-    return api.patch(`/categories/${id}`, data);
+  update: async (id: string, data: Partial<CategoryDto>) => {
+    const response = await api.patch<any>(`/categories/${id}`, data);
+    return response.data;
   },
 
-  // Supprime une catégorie (le serveur vérifiera les permissions)
-  delete: (id: string) => {
-    return api.delete(`/categories/${id}`);
+  delete: async (id: string) => {
+    const response = await api.delete<DeleteCategoryResponse>(`/categories/${id}`);
+    return response.data;
   },
 };

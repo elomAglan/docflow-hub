@@ -6,27 +6,28 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Checkbox } from "@/components/ui/checkbox";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { 
   Upload as UploadIcon, 
-  FileText, 
   X, 
   Lock, 
   Globe, 
   FilePlus,
-  FileSpreadsheet,
-  FileCode,
   AlertCircle,
   Loader2,
-  RefreshCw
+  RefreshCw,
+  FileText,
+  FileSpreadsheet,
+  FileCode
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { documentService } from '@/services/document.service';
 import { CategoryService } from '@/services/category.service';
 import { cn } from '@/lib/utils';
+import { authService } from '@/services/authService';
 
-// --- COMPOSANT MINIATURE ---
+// --- MINIATURE DE FICHIER ---
 const FilePreviewItem = ({ file, isDuplicate }: { file: File, isDuplicate: boolean }) => {
   const [preview, setPreview] = useState<string | null>(null);
 
@@ -41,13 +42,16 @@ const FilePreviewItem = ({ file, isDuplicate }: { file: File, isDuplicate: boole
   const renderIcon = () => {
     if (preview) return <img src={preview} alt="preview" className="w-full h-full object-cover" />;
     const ext = file.name.split('.').pop()?.toLowerCase();
-    if (['xlsx', 'xls', 'csv'].includes(ext!)) return <FileSpreadsheet className="w-6 h-6 text-green-600" />;
-    if (['pdf'].includes(ext!)) return <FileText className="w-6 h-6 text-red-600" />;
+    if (['xlsx', 'xls', 'csv'].includes(ext!)) return <FileSpreadsheet className="w-6 h-6 text-emerald-600" />;
+    if (['pdf'].includes(ext!)) return <FileText className="w-6 h-6 text-rose-600" />;
     return <FileCode className="w-6 h-6 text-slate-500" />;
   };
 
   return (
-    <div className={cn("w-12 h-12 rounded-md flex items-center justify-center border bg-muted shrink-0 overflow-hidden", isDuplicate && "border-destructive/50")}>
+    <div className={cn(
+      "w-12 h-12 rounded-lg flex items-center justify-center border bg-muted shrink-0 overflow-hidden shadow-sm", 
+      isDuplicate && "border-destructive/50 bg-destructive/5"
+    )}>
       {renderIcon()}
     </div>
   );
@@ -59,58 +63,38 @@ export default function Upload() {
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  // 🔹 LOGIQUE IDENTIQUE À VOTRE SIDEBAR
-  const userRole = (() => {
-    try {
-      const user = JSON.parse(localStorage.getItem("user") || "{}");
-      return user?.role?.name?.toLowerCase() || user?.role || null;
-    } catch { return null; }
-  })();
+  const roleName = authService.getRoleName()?.toUpperCase() || "";
+  const canChangeVisibility = ["ADMIN", "SUPER_ADMIN", "MANAGER"].includes(roleName);
 
-  const isAdmin = userRole === "admin" || userRole === "super_admin";
-
-  // États
+  // --- ÉTATS ---
   const [files, setFiles] = useState<File[]>([]);
   const [tags, setTags] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [categories, setCategories] = useState<Category[]>([]);
   
-  // 🔹 Si Admin, par défaut c'est "private", sinon c'est obligatoirement "public"
-  const [visibility, setVisibility] = useState<'private' | 'public'>(isAdmin ? 'private' : 'public');
+  // ✅ PAR DÉFAUT SUR MODE PRIVÉ
+  const [isPrivate, setIsPrivate] = useState(true); 
   
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [duplicates, setDuplicates] = useState<string[]>([]);
 
+  // Chargement des catégories
   useEffect(() => {
     const fetchCategories = async () => {
       try {
-        const res = await CategoryService.getAll();
-        setCategories(res.data as Category[]);
-      } catch (err) {
-        toast({ title: 'Erreur', description: 'Impossible de charger les catégories.', variant: 'destructive' });
+        const data = await CategoryService.getAll();
+        setCategories(Array.isArray(data) ? data : []);
+      } catch (err: any) {
+        toast({ title: 'Erreur', description: err.message, variant: 'destructive' });
       }
     };
     fetchCategories();
   }, [toast]);
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      setFiles(prev => [...prev, ...Array.from(e.target.files!)]);
-      setDuplicates([]); 
-    }
-  };
-
-  const removeFile = (index: number) => {
-    const newFiles = [...files];
-    const removedFile = newFiles.splice(index, 1)[0];
-    setFiles(newFiles);
-    setDuplicates(prev => prev.filter(name => name !== removedFile.name));
-  };
-
   const handleUpload = async (replace = false) => {
     if (!categoryId) {
-      toast({ title: 'Attention', description: 'Sélectionnez une catégorie.', variant: 'destructive' });
+      toast({ title: 'Catégorie manquante', description: 'Veuillez choisir un dossier de destination.', variant: 'destructive' });
       return;
     }
     
@@ -120,19 +104,16 @@ export default function Upload() {
         files,
         tags,
         categoryId,
-        // 🔹 Sécurité : On force 'public' si l'utilisateur n'est pas admin
-        visibility: isAdmin ? visibility : 'public',
+        visibility: canChangeVisibility && isPrivate ? 'private' : 'public',
         replace
       });
-
-      toast({ title: 'Succès', description: 'Documents importés avec succès.' });
+      toast({ title: 'Importation réussie', description: `${files.length} fichier(s) ajouté(s).` });
       navigate('/documents');
     } catch (error: any) {
-      const errorData = error.response?.data;
-      if (error.response?.status === 409 && errorData?.duplicates) {
-        setDuplicates(errorData.duplicates);
+      if (error.response?.status === 409) {
+        setDuplicates(error.response.data.duplicates || []);
       } else {
-        toast({ title: 'Erreur', description: errorData?.message || error.message, variant: 'destructive' });
+        toast({ title: 'Erreur', description: error.message, variant: 'destructive' });
       }
     } finally {
       setIsUploading(false);
@@ -140,81 +121,88 @@ export default function Upload() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto p-6 space-y-8">
-      <PageHeader title="Nouveau document" description="Ajoutez vos fichiers au coffre-fort numérique." />
+    <div className="max-w-6xl mx-auto p-6 space-y-8 animate-in fade-in duration-500">
+      <PageHeader title="Nouveau document" description="Sécurisez vos fichiers dans le coffre-fort numérique." />
 
-      {/* Alerte Doublons */}
       {duplicates.length > 0 && (
-        <Alert variant="destructive" className="bg-destructive/5 animate-in fade-in slide-in-from-top-4">
+        <Alert variant="destructive" className="bg-destructive/5 border-destructive/20 shadow-sm">
           <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Attention : Doublons détectés</AlertTitle>
-          <AlertDescription className="space-y-3">
-            <p>Les fichiers en rouge sont déjà présents dans cette catégorie.</p>
-            <div className="flex gap-2">
-              <Button size="sm" variant="destructive" onClick={() => handleUpload(true)} disabled={isUploading}>
-                {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
-                Remplacer les fichiers existants
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setDuplicates([])}>Ignorer</Button>
-            </div>
+          <AlertTitle className="font-bold">Attention : Doublons détectés</AlertTitle>
+          <AlertDescription className="mt-3 flex items-center gap-3">
+            <span className="text-sm">Certains fichiers existent déjà. Remplacer ?</span>
+            <Button size="sm" variant="destructive" className="h-8" onClick={() => handleUpload(true)}>
+              <RefreshCw className="w-3.5 h-3.5 mr-2" /> Oui, remplacer
+            </Button>
+            <Button size="sm" variant="outline" className="h-8" onClick={() => setDuplicates([])}>Annuler</Button>
           </AlertDescription>
         </Alert>
       )}
 
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-6">
-          <Card className={cn(
-            "border-2 border-dashed transition-all cursor-pointer",
-            isDragging ? "border-primary bg-primary/5 scale-[1.01]" : "border-muted-foreground/20 hover:border-primary/50"
-          )}>
-            <label htmlFor="file-upload" className="flex flex-col items-center justify-center p-10 text-center cursor-pointer">
-              <FilePlus className="w-10 h-10 text-primary mb-4" />
-              <h3 className="text-lg font-semibold">Cliquez ou glissez vos documents</h3>
-              <p className="text-xs text-muted-foreground mt-1">Images, PDF, Excel autorisés</p>
-              <input type="file" multiple onChange={handleFileSelect} className="hidden" id="file-upload" />
+          {/* ZONE DE DROP AMÉLIORÉE */}
+          <Card 
+            className={cn(
+              "border-2 border-dashed transition-all relative overflow-hidden",
+              isDragging ? "border-blue-500 bg-blue-50/50 scale-[1.01] shadow-lg" : "border-slate-200 hover:border-slate-300 bg-slate-50/30"
+            )}
+            onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDragging(false);
+              if (e.dataTransfer.files) setFiles(prev => [...prev, ...Array.from(e.dataTransfer.files)]);
+            }}
+          >
+            <label htmlFor="file-upload" className="flex flex-col items-center justify-center p-14 text-center cursor-pointer">
+              <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center shadow-sm border border-slate-100 mb-4">
+                <FilePlus className="w-8 h-8 text-blue-600" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-700">Déposez vos documents ici</h3>
+              <p className="text-sm text-slate-500 mt-1">Ou cliquez pour parcourir vos fichiers</p>
+              <input type="file" multiple onChange={(e) => e.target.files && setFiles(prev => [...prev, ...Array.from(e.target.files!)])} className="hidden" id="file-upload" />
             </label>
           </Card>
 
-          {/* Liste des fichiers */}
+          {/* LISTE DES FICHIERS */}
           {files.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between px-1">
-                <h4 className="text-xs font-bold uppercase text-muted-foreground tracking-wider">Documents ({files.length})</h4>
-                <Button variant="ghost" size="sm" className="text-xs h-7 text-destructive" onClick={() => setFiles([])}>Tout supprimer</Button>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase text-slate-400 tracking-widest">Fichiers à uploader ({files.length})</h4>
+                <Button variant="ghost" size="sm" className="h-8 text-xs text-rose-600 hover:bg-rose-50" onClick={() => setFiles([])}>Tout retirer</Button>
               </div>
-
-              <div className="max-h-[500px] overflow-y-auto pr-2 space-y-2 custom-scrollbar">
-                {files.map((file, index) => {
-                  const isDup = duplicates.includes(file.name);
-                  return (
-                    <div key={index} className={cn("flex items-center justify-between p-3 rounded-xl border bg-card shadow-sm", isDup ? "border-destructive/50 bg-destructive/5" : "")}>
-                      <div className="flex items-center gap-4 overflow-hidden">
-                        <FilePreviewItem file={file} isDuplicate={isDup} />
-                        <div className="overflow-hidden">
-                          <p className={cn("text-sm font-medium truncate max-w-[300px]", isDup && "text-destructive")}>{file.name}</p>
-                          <p className="text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
-                        </div>
+              <div className="grid gap-2 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
+                {files.map((file, index) => (
+                  <div key={index} className={cn(
+                    "flex items-center justify-between p-3 rounded-xl border bg-white shadow-sm transition-all",
+                    duplicates.includes(file.name) ? "border-rose-200 bg-rose-50/30" : "hover:border-blue-200"
+                  )}>
+                    <div className="flex items-center gap-4">
+                      <FilePreviewItem file={file} isDuplicate={duplicates.includes(file.name)} />
+                      <div className="overflow-hidden">
+                        <p className={cn("text-sm font-semibold truncate max-w-[250px]", duplicates.includes(file.name) && "text-rose-700")}>{file.name}</p>
+                        <p className="text-[11px] text-slate-400">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
                       </div>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={() => removeFile(index)}>
-                        <X className="w-4 h-4" />
-                      </Button>
                     </div>
-                  );
-                })}
+                    <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-rose-600" onClick={() => setFiles(files.filter((_, i) => i !== index))}>
+                      <X className="w-4 h-4" />
+                    </Button>
+                  </div>
+                ))}
               </div>
             </div>
           )}
         </div>
 
-        {/* Sidebar Paramètres */}
+        {/* SIDEBAR PARAMÈTRES */}
         <div className="space-y-6">
-          <Card className="sticky top-6">
-            <CardHeader><CardTitle className="text-lg">Détails de l'envoi</CardTitle></CardHeader>
-            <CardContent className="space-y-5">
+          <Card className="sticky top-6 border-slate-200 shadow-xl shadow-slate-200/50">
+            <CardHeader><CardTitle className="text-lg font-bold">Détails de l'importation</CardTitle></CardHeader>
+            <CardContent className="space-y-6">
               <div className="space-y-2">
-                <Label>Catégorie</Label>
+                <Label className="text-xs font-bold text-slate-500 uppercase">Catégorie de destination</Label>
                 <Select value={categoryId} onValueChange={setCategoryId}>
-                  <SelectTrigger><SelectValue placeholder="Choisir une catégorie" /></SelectTrigger>
+                  <SelectTrigger className="h-11 shadow-sm"><SelectValue placeholder="Choisir un dossier..." /></SelectTrigger>
                   <SelectContent>
                     {categories.map(cat => <SelectItem key={cat.id} value={cat.id}>{cat.name}</SelectItem>)}
                   </SelectContent>
@@ -222,40 +210,51 @@ export default function Upload() {
               </div>
 
               <div className="space-y-2">
-                <Label>Mots-clés (tags)</Label>
-                <Input placeholder="Séparés par des virgules" value={tags} onChange={(e) => setTags(e.target.value)} />
+                <Label className="text-xs font-bold text-slate-500 uppercase">Tags associés</Label>
+                <Input placeholder="facture, 2024, urgent..." className="h-11 shadow-sm" value={tags} onChange={(e) => setTags(e.target.value)} />
               </div>
 
-              {/* 🔹 AFFICHAGE CONDITIONNEL : SEULEMENT ADMIN OU SUPER_ADMIN */}
-              {isAdmin ? (
-                <div className="space-y-3 pt-2">
-                  <Label>Visibilité</Label>
-                  <RadioGroup value={visibility} onValueChange={(v: any) => setVisibility(v)} className="grid grid-cols-2 gap-2">
-                    <div className={cn("flex items-center justify-center gap-2 p-3 rounded-lg border cursor-pointer transition-all", visibility === 'private' && "border-primary bg-primary/5 text-primary")}>
-                      <RadioGroupItem value="private" id="v-private" className="sr-only" />
-                      <Label htmlFor="v-private" className="flex items-center gap-2 cursor-pointer font-medium"><Lock className="w-4 h-4" /> Privé</Label>
-                    </div>
-                    <div className={cn("flex items-center justify-center gap-2 p-3 rounded-lg border cursor-pointer transition-all", visibility === 'public' && "border-primary bg-primary/5 text-primary")}>
-                      <RadioGroupItem value="public" id="v-public" className="sr-only" />
-                      <Label htmlFor="v-public" className="flex items-center gap-2 cursor-pointer font-medium"><Globe className="w-4 h-4" /> Public</Label>
-                    </div>
-                  </RadioGroup>
+              {/* UX FRIENDLY CHECKBOX BLOCK */}
+              {canChangeVisibility ? (
+                <div 
+                  className={cn(
+                    "relative flex items-start space-x-3 p-4 rounded-xl border-2 transition-all cursor-pointer",
+                    isPrivate ? "border-blue-600 bg-blue-50/50" : "border-slate-100 bg-slate-50/30"
+                  )}
+                  onClick={() => setIsPrivate(!isPrivate)}
+                >
+                  <Checkbox 
+                    id="private-mode" 
+                    checked={isPrivate} 
+                    onCheckedChange={(val) => setIsPrivate(val as boolean)}
+                    className="mt-1 data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
+                  />
+                  <div className="grid gap-1.5 leading-none">
+                    <label htmlFor="private-mode" className="text-sm font-bold flex items-center gap-2 cursor-pointer text-slate-700">
+                      {isPrivate ? <Lock className="w-3.5 h-3.5 text-blue-600" /> : <Globe className="w-3.5 h-3.5 text-slate-400" />}
+                      Mode de visibilité privé
+                    </label>
+                    <p className="text-[11px] text-slate-500 leading-normal">
+                      {isPrivate 
+                        ? "Seuls vous-même pouriez voir ce fichier." 
+                        : "Autorisés du département pourront consulter ce fichier."}
+                    </p>
+                  </div>
                 </div>
               ) : (
-                /* INFO DISCRETE POUR LES AUTRES */
-                <div className="bg-slate-50 p-3 rounded-lg border border-slate-100 flex items-center gap-3 text-slate-500">
-                  <Globe className="w-4 h-4" />
-                  <span className="text-xs font-medium">Document publié en mode Public</span>
+                <div className="p-4 rounded-xl border border-slate-100 bg-slate-50 flex items-center gap-3">
+                  <Globe className="w-5 h-5 text-slate-400" />
+                  <p className="text-[11px] text-slate-500">Votre rôle limite la publication au mode <b>Public</b>.</p>
                 </div>
               )}
 
               <Button 
                 onClick={() => handleUpload(false)} 
                 disabled={files.length === 0 || isUploading} 
-                className="w-full h-12 text-md shadow-lg"
+                className="w-full h-12 text-md font-bold bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-200"
               >
                 {isUploading ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <UploadIcon className="w-5 h-5 mr-2" />}
-                Lancer l'upload
+                {isUploading ? "Importation..." : "Lancer l'importation"}
               </Button>
             </CardContent>
           </Card>
