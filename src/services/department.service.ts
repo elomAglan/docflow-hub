@@ -1,4 +1,6 @@
 import axios from 'axios';
+// 🔹 Importez le type User depuis le service utilisateur pour être cohérent partout
+import { User } from './users.service'; 
 
 /* =====================================================
     TYPES
@@ -8,116 +10,111 @@ export interface Department {
   id: string;
   name: string;
   description?: string;
-  companyId: string;   // 🔹 Nouveau
+  companyId: string;
+  manager?: User | null;
   createdAt: string;
 }
 
+// 🔹 Ajout du companyId car votre Backend le demande obligatoirement (Validation UUID)
 export interface CreateDepartmentDto {
   name: string;
   description?: string;
-  companyId: string; // 🔹 obligatoire pour créer un département
+  companyId: string; // 👈 Obligatoire pour le backend actuel
 }
 
 export interface UpdateDepartmentDto {
   name?: string;
   description?: string;
-  companyId?: string; // 🔹 optionnel pour mise à jour
+  // companyId?: string; // Généralement on ne change pas la company d'un dept
 }
 
 /* =====================================================
-    CONFIG
+    CONFIG AXIOS
 ===================================================== */
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+
+const api = axios.create({
+  baseURL: API_BASE,
+});
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
 
 /* =====================================================
     SERVICE
 ===================================================== */
 
 export const DepartmentService = {
-  /**
-   * Récupère tous les départements
-   * Optionnel: filtrer par companyId
-   */
-  async getAll(companyId?: string): Promise<Department[]> {
+  async getAll(): Promise<Department[]> {
     try {
-      const url = companyId ? `${API_BASE}/departments?companyId=${companyId}` : `${API_BASE}/departments`;
-      const res = await axios.get<Department[]>(url, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token') || ''}`,
-        },
-      });
+      const res = await api.get<Department[]>('/departments');
       return res.data;
     } catch (err: any) {
-      console.error('Erreur DepartmentService.getAll:', err.response?.data || err.message);
-      throw new Error(err.response?.data?.message || err.message);
+      throw this.handleError(err, 'getAll');
     }
   },
 
-  /**
-   * Récupère un département par ID
-   */
   async getOne(id: string): Promise<Department> {
     try {
-      const res = await axios.get<Department>(`${API_BASE}/departments/${id}`, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token') || ''}`,
-        },
-      });
+      const res = await api.get<Department>(`/departments/${id}`);
       return res.data;
     } catch (err: any) {
-      console.error('Erreur DepartmentService.getOne:', err.response?.data || err.message);
-      throw new Error(err.response?.data?.message || err.message);
+      throw this.handleError(err, 'getOne');
     }
   },
 
-  /**
-   * Crée un nouveau département
-   */
   async create(dto: CreateDepartmentDto): Promise<Department> {
     try {
-      const res = await axios.post<Department>(`${API_BASE}/departments`, dto, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token') || ''}`,
-        },
-      });
+      // 🔹 On envoie le dto qui contient maintenant le name, description ET companyId
+      const res = await api.post<Department>('/departments', dto);
       return res.data;
     } catch (err: any) {
-      console.error('Erreur DepartmentService.create:', err.response?.data || err.message);
-      throw new Error(err.response?.data?.message || err.message);
+      throw this.handleError(err, 'create');
     }
   },
 
-  /**
-   * Met à jour un département
-   */
   async update(id: string, dto: UpdateDepartmentDto): Promise<Department> {
     try {
-      const res = await axios.patch<Department>(`${API_BASE}/departments/${id}`, dto, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token') || ''}`,
-        },
-      });
+      const res = await api.patch<Department>(`/departments/${id}`, dto);
       return res.data;
     } catch (err: any) {
-      console.error('Erreur DepartmentService.update:', err.response?.data || err.message);
-      throw new Error(err.response?.data?.message || err.message);
+      throw this.handleError(err, 'update');
     }
   },
 
-  /**
-   * Supprime un département
-   */
   async remove(id: string): Promise<void> {
     try {
-      await axios.delete(`${API_BASE}/departments/${id}`, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token') || ''}`,
-        },
-      });
+      await api.delete(`/departments/${id}`);
     } catch (err: any) {
-      console.error('Erreur DepartmentService.remove:', err.response?.data || err.message);
-      throw new Error(err.response?.data?.message || err.message);
+      throw this.handleError(err, 'remove');
     }
   },
+
+  async assignManager(departmentId: string, userId: string): Promise<Department> {
+    try {
+      const res = await api.patch<Department>(
+        `/departments/${departmentId}/manager/${userId}`
+      );
+      return res.data;
+    } catch (err: any) {
+      throw this.handleError(err, 'assignManager');
+    }
+  },
+
+  handleError(err: any, method: string) {
+    // Récupère le message d'erreur du backend (NestJS renvoie souvent un tableau de messages)
+    const backendMessage = err.response?.data?.message;
+    const message = Array.isArray(backendMessage) 
+      ? backendMessage.join(', ') 
+      : backendMessage || err.message || 'Erreur inconnue';
+
+    console.error(`Erreur DepartmentService.${method}:`, message);
+    return new Error(message);
+  }
 };

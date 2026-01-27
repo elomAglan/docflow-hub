@@ -21,6 +21,8 @@ const PRESET_COLORS = [
 
 const Categories = () => {
   const navigate = useNavigate();
+  // On garde isAdmin au cas où vous en auriez besoin pour d'autres logiques, 
+  // mais on ne l'utilise plus pour masquer les boutons.
   const roleName = authService.getRoleName()?.toUpperCase() || "";
   const isAdmin = roleName === "ADMIN" || roleName === "SUPER_ADMIN";
 
@@ -146,48 +148,47 @@ const Categories = () => {
           <h1 className="text-2xl font-bold tracking-tight">Catégories</h1>
         </div>
 
-        {isAdmin && (
-          <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm" className="gap-2 bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
-                <Plus className="w-4 h-4" /> Nouveau
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Nouvelle catégorie</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4 py-4">
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">Nom</label>
-                  <Input
-                    value={newCat.name}
-                    onChange={(e) => setNewCat({ ...newCat, name: e.target.value })}
-                    placeholder="Ex: Factures"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">Couleur (Pastille)</label>
-                  <ColorPicker
-                    selectedColor={newCat.color}
-                    onSelect={(color) => setNewCat({ ...newCat, color })}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">Description</label>
-                  <Input
-                    value={newCat.description}
-                    onChange={(e) => setNewCat({ ...newCat, description: e.target.value })}
-                  />
-                </div>
+        {/* Bouton Nouveau visible pour tout le monde */}
+        <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+          <DialogTrigger asChild>
+            <Button size="sm" className="gap-2 bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
+              <Plus className="w-4 h-4" /> Nouveau
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Nouvelle catégorie</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Nom</label>
+                <Input
+                  value={newCat.name}
+                  onChange={(e) => setNewCat({ ...newCat, name: e.target.value })}
+                  placeholder="Ex: Factures"
+                />
               </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setIsAddOpen(false)}>Annuler</Button>
-                <Button onClick={handleAddCategory}>Enregistrer</Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        )}
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Couleur (Pastille)</label>
+                <ColorPicker
+                  selectedColor={newCat.color}
+                  onSelect={(color) => setNewCat({ ...newCat, color })}
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Description</label>
+                <Input
+                  value={newCat.description}
+                  onChange={(e) => setNewCat({ ...newCat, description: e.target.value })}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsAddOpen(false)}>Annuler</Button>
+              <Button onClick={handleAddCategory}>Enregistrer</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
 
       <div className="relative max-w-sm">
@@ -208,7 +209,6 @@ const Categories = () => {
             Aucune catégorie.
           </div>
         ) : (
-          /* GRILLE AVEC IMAGE PNG */
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
             {filtered.map((cat) => (
               <div
@@ -217,31 +217,28 @@ const Categories = () => {
                 title={cat.description}
                 className="group relative bg-transparent hover:bg-blue-50/50 border border-transparent hover:border-blue-100 rounded-xl p-3 transition-all cursor-pointer flex flex-col items-center justify-center text-center gap-2"
               >
-                {/* Menu Admin */}
-                {isAdmin && (
-                  <div className="absolute top-0 right-0 opacity-0 group-hover:opacity-100 transition-opacity z-10">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                        <Button variant="ghost" size="icon" className="h-6 w-6">
-                          <MoreVertical className="w-3 h-3" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem className="gap-2" onClick={(e) => handleEditClick(e, cat)}>
-                          <Edit2 className="w-3 h-3" /> Modifier
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          className="gap-2 text-destructive focus:text-destructive"
-                          onClick={(e) => handleDelete(e, cat.id)}
-                        >
-                          <Trash2 className="w-3 h-3" /> Supprimer
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                )}
+                {/* Menu d'actions visible pour tout le monde */}
+                <div className="absolute top-0 right-0 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                      <Button variant="ghost" size="icon" className="h-6 w-6">
+                        <MoreVertical className="w-3 h-3" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem className="gap-2" onClick={(e) => handleEditClick(e, cat)}>
+                        <Edit2 className="w-3 h-3" /> Modifier
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="gap-2 text-destructive focus:text-destructive"
+                        onClick={(e) => handleDelete(e, cat.id)}
+                      >
+                        <Trash2 className="w-3 h-3" /> Supprimer
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
 
-                {/* IMAGE PNG FOLDER */}
                 <div className="relative transform transition-transform group-hover:scale-105 duration-200">
                   <img 
                     src="/png/folder.png" 
@@ -249,7 +246,6 @@ const Categories = () => {
                     className="w-16 h-16 object-contain drop-shadow-sm" 
                   />
                   
-                  {/* Badge Compteur */}
                   {getActiveCount(cat) > 0 && (
                      <Badge variant="secondary" className="absolute -bottom-1 -right-1 px-1.5 h-5 min-w-[1.2rem] text-[10px] flex items-center justify-center bg-white border shadow-md z-10">
                       {getActiveCount(cat)}
@@ -257,7 +253,6 @@ const Categories = () => {
                   )}
                 </div>
 
-                {/* Nom et Pastille couleur */}
                 <div className="w-full flex items-center justify-center gap-2 mt-1">
                   <div className={cn("w-2 h-2 rounded-full shrink-0 shadow-[0_0_4px_rgba(0,0,0,0.2)]", cat.color || "bg-slate-500")} />
                   <span className="text-sm font-medium truncate w-full text-slate-700 group-hover:text-blue-700">
@@ -270,44 +265,43 @@ const Categories = () => {
         )}
       </div>
 
-      {isAdmin && (
-        <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Modifier</DialogTitle>
-            </DialogHeader>
-            {editCat && (
-              <div className="space-y-4 py-4">
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">Nom</label>
-                  <Input
-                    value={editCat.name}
-                    onChange={(e) => setEditCat({ ...editCat, name: e.target.value })}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">Couleur</label>
-                  <ColorPicker
-                    selectedColor={editCat.color}
-                    onSelect={(color) => setEditCat({ ...editCat, color })}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">Description</label>
-                  <Input
-                    value={editCat.description}
-                    onChange={(e) => setEditCat({ ...editCat, description: e.target.value })}
-                  />
-                </div>
+      {/* Dialogue de modification visible pour tout le monde */}
+      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Modifier</DialogTitle>
+          </DialogHeader>
+          {editCat && (
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Nom</label>
+                <Input
+                  value={editCat.name}
+                  onChange={(e) => setEditCat({ ...editCat, name: e.target.value })}
+                />
               </div>
-            )}
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setIsEditOpen(false)}>Annuler</Button>
-              <Button onClick={handleUpdateCategory}>Mettre à jour</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Couleur</label>
+                <ColorPicker
+                  selectedColor={editCat.color}
+                  onSelect={(color) => setEditCat({ ...editCat, color })}
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Description</label>
+                <Input
+                  value={editCat.description}
+                  onChange={(e) => setEditCat({ ...editCat, description: e.target.value })}
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsEditOpen(false)}>Annuler</Button>
+            <Button onClick={handleUpdateCategory}>Mettre à jour</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -1,8 +1,11 @@
 import axios from "axios";
 
+// Utilisation d'une variable d'environnement pour l'URL si disponible
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
+
 // Crée une instance Axios
 const api = axios.create({
-  baseURL: "http://localhost:3000",
+  baseURL: API_URL,
   headers: {
     "Content-Type": "application/json",
   },
@@ -17,43 +20,57 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Interceptor pour gérer les erreurs globales
+// Interceptor pour gérer les erreurs globales (ex: 401)
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      // Redirection ou message pour login
-      console.error("401 Unauthorized - Token manquant ou expiré");
-      // Exemple : window.location.href = "/login";
+      console.error("401 Unauthorized - Session expirée");
+      // Optionnel : localStorage.removeItem("token");
     }
     return Promise.reject(error);
   }
 );
 
+/* ======================================================
+    INTERFACES
+   ====================================================== */
+export interface CategoryDto {
+  name: string;
+  description?: string;
+  color?: string;
+}
+
 export const CategoryService = {
-  // Récupère toutes les catégories, option search
+  /**
+   * Récupère les catégories du département de l'utilisateur.
+   * Le filtrage est géré côté serveur via le JWT.
+   */
   getAll: (search?: string) => {
     return api.get("/categories", {
       params: search ? { search } : {},
     });
   },
 
-  // Récupère une catégorie par id
+  // Récupère une catégorie spécifique (le serveur vérifiera l'accès au département)
   getOne: (id: string) => {
     return api.get(`/categories/${id}`);
   },
 
-  // Crée une nouvelle catégorie
-  create: (data: { name: string; description?: string; color?: string }) => {
+  /**
+   * Crée une catégorie.
+   * Pas besoin d'envoyer companyId ou departmentId, le serveur les injecte.
+   */
+  create: (data: CategoryDto) => {
     return api.post("/categories", data);
   },
 
   // Met à jour une catégorie
-  update: (id: string, data: { name?: string; description?: string; color?: string }) => {
+  update: (id: string, data: Partial<CategoryDto>) => {
     return api.patch(`/categories/${id}`, data);
   },
 
-  // Supprime une catégorie
+  // Supprime une catégorie (le serveur vérifiera les permissions)
   delete: (id: string) => {
     return api.delete(`/categories/${id}`);
   },

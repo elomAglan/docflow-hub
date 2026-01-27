@@ -97,14 +97,9 @@ export const usersService = {
     return handleResponse(res);
   },
 
-  /**
-   * 🔹 Utilisateurs d'une entreprise
-   * CORRIGÉ : N'utilise plus companyId dans l'URL (géré par le backend via req.user)
-   * @param departmentId ID optionnel du département pour filtrer
-   */
-  getUsersByCompany: async (departmentId?: string): Promise<User[]> => {
-    // Construction de l'URL avec query parameter si departmentId fourni
-    const url = departmentId 
+  // 🔹 Tous les utilisateurs d'une entreprise (optionnel : filtrer par departmentId)
+  getAllUsersByCompany: async (departmentId?: string): Promise<User[]> => {
+    const url = departmentId
       ? `${API_URL}/users/company?departmentId=${departmentId}`
       : `${API_URL}/users/company`;
 
@@ -114,18 +109,23 @@ export const usersService = {
     return handleResponse(res);
   },
 
-  /**
-   * 🔹 ALTERNATIVE : Si vous voulez garder departmentId dans l'URL
-   * Utilisez cette méthode à la place
-   */
+  // 🔹 Utilisateurs d'une entreprise (ancienne méthode)
+  getUsersByCompany: async (departmentId?: string): Promise<User[]> => {
+    const url = departmentId 
+      ? `${API_URL}/users/company?departmentId=${departmentId}`
+      : `${API_URL}/users/company`;
+
+    const res = await fetch(url, { headers: getAuthHeaders() });
+    return handleResponse(res);
+  },
+
+  // 🔹 ALTERNATIVE
   getUsersByCompanyAlt: async (departmentId?: string): Promise<User[]> => {
     const url = departmentId 
       ? `${API_URL}/users/company/${departmentId}`
       : `${API_URL}/users/company`;
 
-    const res = await fetch(url, {
-      headers: getAuthHeaders(),
-    });
+    const res = await fetch(url, { headers: getAuthHeaders() });
     return handleResponse(res);
   },
 
