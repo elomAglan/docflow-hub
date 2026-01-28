@@ -1,297 +1,280 @@
 import React, { useEffect, useState } from 'react';
-import { 
-  DepartmentService, 
-  Department, 
-} from '@/services/department.service';
+import { DepartmentService, Department } from '@/services/department.service';
 import { usersService, User } from '@/services/users.service';
+import { Plus, Users, UserPlus, Trash2, Edit2, ShieldCheck, MoreVertical, X } from 'lucide-react';
+
+// Shadcn UI
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/components/ui/use-toast";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export const DepartmentsPage: React.FC = () => {
-  // --- États principaux ---
+  const { toast } = useToast();
   const [departments, setDepartments] = useState<Department[]>([]);
-  const [allUsers, setAllUsers] = useState<User[]>([]); // Tous les users de l'entreprise
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [allUsers, setAllUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // --- États membres du département (Volet latéral) ---
-  const [selectedDeptForUsers, setSelectedDeptForUsers] = useState<Department | null>(null);
-  const [deptUsers, setDeptUsers] = useState<User[]>([]);
-  const [loadingUsers, setLoadingUsers] = useState(false);
-  const [userToAddId, setUserToAddId] = useState<string>(''); // Pour le select d'ajout
+  // --- Auth & Roles ---
+  const user = JSON.parse(localStorage.getItem("user") || "{}");
+  const userRole = (user?.role?.name || user?.role || "").toUpperCase();
+  const isAdmin = userRole === "ADMIN" || userRole === "SUPER_ADMIN";
 
-  // --- États du Formulaire de création/édition ---
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [selectedManagerId, setSelectedManagerId] = useState<string>('');
+  // --- Form State ---
   const [editId, setEditId] = useState<string | null>(null);
+  const [formData, setFormData] = useState({ name: '', description: '', managerId: '' });
   const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
 
-  // --- Chargement des données initiales ---
+  // --- Members Sidebar State ---
+  const [selectedDeptMembers, setSelectedDeptMembers] = useState<Department | null>(null);
+  const [deptUsers, setDeptUsers] = useState<User[]>([]);
+  const [userToAddId, setUserToAddId] = useState<string>('');
+
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [deptsData, usersData, meData] = await Promise.all([
+      const [deptsData, usersData] = await Promise.all([
         DepartmentService.getAll(),
         usersService.getUsersByCompany(),
-        usersService.getMe()
       ]);
       setDepartments(deptsData);
       setAllUsers(usersData);
-      setCurrentUser(meData);
     } catch (err: any) {
-      setError(err.message);
+      toast({ variant: "destructive", title: "Erreur", description: err.message });
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  useEffect(() => { fetchData(); }, []);
 
-  // --- Actions Membres ---
-
-  const handleViewUsers = async (dept: Department) => {
-    setSelectedDeptForUsers(dept);
-    setLoadingUsers(true);
-    setUserToAddId(''); // Reset le select d'ajout
-    try {
-      const members = await DepartmentService.getDepartmentUsers(dept.id);
-      setDeptUsers(members);
-    } catch (err: any) {
-      alert("Erreur lors du chargement des membres");
-    } finally {
-      setLoadingUsers(false);
-    }
-  };
-
-  const handleAddUserToDept = async () => {
-    if (!userToAddId || !selectedDeptForUsers) return;
-    try {
-      setLoadingUsers(true);
-      const updatedUser = await DepartmentService.addUserToDepartment(selectedDeptForUsers.id, userToAddId);
-      setDeptUsers(prev => [...prev, updatedUser]);
-      setUserToAddId(''); // Reset select
-    } catch (err: any) {
-      alert(err.message);
-    } finally {
-      setLoadingUsers(false);
-    }
-  };
-
-  const handleRemoveUserFromDept = async (userId: string) => {
-    if (!window.confirm("Retirer cet utilisateur du département ?")) return;
-    try {
-      await DepartmentService.removeUserFromDepartment(userId);
-      setDeptUsers(prev => prev.filter(u => u.id !== userId));
-    } catch (err: any) {
-      alert("Erreur lors du retrait");
-    }
-  };
-
-  // --- Actions Département (CRUD) ---
-
-  const resetForm = () => {
+  const handleOpenCreate = () => {
     setEditId(null);
-    setName('');
-    setDescription('');
-    setSelectedManagerId('');
-    setFormError(null);
+    setFormData({ name: '', description: '', managerId: '' });
+    setIsModalOpen(true);
+  };
+
+  const handleOpenEdit = (d: Department) => {
+    setEditId(d.id);
+    setFormData({ name: d.name, description: d.description || '', managerId: d.manager?.id || '' });
+    setIsModalOpen(true);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError(null);
-    if (!name.trim()) return setFormError('Le nom est obligatoire');
-
+    setSubmitting(true);
     try {
-      setSubmitting(true);
       if (editId) {
-        await DepartmentService.update(editId, { name, description });
-        // Mise à jour manager si différent
-        const currentDept = departments.find(d => d.id === editId);
-        if (selectedManagerId !== (currentDept?.manager?.id || '')) {
-          await DepartmentService.assignManager(editId, selectedManagerId);
-        }
+        await DepartmentService.update(editId, { name: formData.name, description: formData.description });
+        await DepartmentService.assignManager(editId, formData.managerId || null);
+        toast({ title: "Succès", description: "Département mis à jour." });
       } else {
-        const newDept = await DepartmentService.create({ 
-          name, 
-          description, 
-          companyId: currentUser?.company?.id || '' 
-        });
-        if (selectedManagerId) {
-          await DepartmentService.assignManager(newDept.id, selectedManagerId);
-        }
+        const companyId = user?.companyId || user?.company?.id || '';
+        const newDept = await DepartmentService.create({ ...formData, companyId });
+        if (formData.managerId) await DepartmentService.assignManager(newDept.id, formData.managerId);
+        toast({ title: "Succès", description: "Département créé avec succès." });
       }
-      await fetchData(); 
-      resetForm();
+      setIsModalOpen(false);
+      fetchData();
     } catch (err: any) {
-      setFormError(err.message);
+      toast({ variant: "destructive", title: "Erreur", description: err.message });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleEdit = (dept: Department) => {
-    setEditId(dept.id);
-    setName(dept.name);
-    setDescription(dept.description || '');
-    setSelectedManagerId(dept.manager?.id || '');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Supprimer ce département ?')) return;
     try {
       await DepartmentService.remove(id);
-      await fetchData();
+      setDepartments(prev => prev.filter(d => d.id !== id));
+      toast({ title: "Supprimé", description: "Le département a été retiré." });
     } catch (err: any) {
-      alert(err.message);
+      toast({ variant: "destructive", title: "Action impossible", description: err.message });
     }
   };
 
-  if (loading) return <div className="p-10 text-center font-medium">Chargement des données...</div>;
+  const loadMembers = async (dept: Department) => {
+    setSelectedDeptMembers(dept);
+    try {
+      const members = await DepartmentService.getDepartmentUsers(dept.id);
+      setDeptUsers(members);
+    } catch (err) {
+      toast({ variant: "destructive", title: "Erreur", description: "Impossible de charger les membres." });
+    }
+  };
 
   return (
-    <div className="p-6 relative min-h-screen bg-gray-50">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-gray-800">Gestion des Départements</h1>
+    <div className="p-8 bg-slate-50/50 min-h-screen">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Départements</h1>
+          <p className="text-slate-500">Gérez les structures de votre organisation et leurs membres.</p>
+        </div>
+        {isAdmin && (
+          <Button onClick={handleOpenCreate} className="gap-2 shadow-lg">
+            <Plus className="w-4 h-4" /> Nouveau département
+          </Button>
+        )}
       </div>
 
-      {error && <div className="bg-red-100 text-red-700 p-3 rounded-lg mb-4">{error}</div>}
-
-      {/* --- FORMULAIRE --- */}
-      <div className="bg-white p-6 shadow-sm rounded-xl mb-8 border border-gray-200">
-        <h2 className="text-lg font-semibold mb-4 text-gray-800">
-          {editId ? '📝 Modifier le département' : '➕ Créer un nouveau département'}
-        </h2>
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="flex flex-col gap-1">
-            <label className="text-sm font-medium text-gray-600">Nom</label>
-            <input
-              type="text" value={name} onChange={(e) => setName(e.target.value)}
-              className="border p-2 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="Ex: Ressources Humaines" disabled={submitting}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label className="text-sm font-medium text-gray-600">Manager</label>
-            <select
-              value={selectedManagerId} onChange={(e) => setSelectedManagerId(e.target.value)}
-              className="border p-2 rounded-lg outline-none bg-white focus:ring-2 focus:ring-blue-500"
-              disabled={submitting}
-            >
-              <option value="">-- Aucun manager --</option>
-              {allUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select>
-          </div>
-
-          <div className="flex items-end gap-2">
-            <button
-              type="submit" disabled={submitting}
-              className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition-all shadow-sm disabled:opacity-50"
-            >
-              {submitting ? 'Chargement...' : editId ? 'Mettre à jour' : 'Enregistrer'}
-            </button>
-            {editId && (
-              <button type="button" onClick={resetForm} className="px-4 py-2 text-gray-500 hover:bg-gray-100 rounded-lg transition-colors">
-                Annuler
-              </button>
-            )}
-          </div>
-          {formError && <p className="text-red-500 text-xs mt-1 md:col-span-3">{formError}</p>}
-        </form>
-      </div>
-
-      {/* --- TABLEAU --- */}
-      <div className="overflow-hidden bg-white shadow-sm rounded-xl border border-gray-200">
-        <table className="w-full text-left">
-          <thead className="bg-gray-50 border-b border-gray-200">
-            <tr>
-              <th className="p-4 font-semibold text-gray-700">Département</th>
-              <th className="p-4 font-semibold text-gray-700">Manager</th>
-              <th className="p-4 text-right font-semibold text-gray-700">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {departments.map((d) => (
-              <tr key={d.id} className="border-b border-gray-100 hover:bg-blue-50/20 transition-colors">
-                <td className="p-4">
-                  <button onClick={() => handleViewUsers(d)} className="text-blue-600 font-bold hover:underline">
-                    {d.name}
-                  </button>
-                  <p className="text-xs text-gray-400 mt-0.5">{d.description || 'Pas de description'}</p>
-                </td>
-                <td className="p-4">
-                  {d.manager ? (
-                    <span className="px-2 py-1 rounded-md text-xs font-medium bg-blue-100 text-blue-700">
-                      {d.manager.name}
-                    </span>
-                  ) : <span className="text-gray-300 text-xs italic">Non défini</span>}
-                </td>
-                <td className="p-4 text-right space-x-3">
-                  <button onClick={() => handleEdit(d)} className="text-gray-600 hover:text-blue-600 text-sm font-medium">Modifier</button>
-                  <button onClick={() => handleDelete(d.id)} className="text-red-400 hover:text-red-600 text-sm font-medium">Supprimer</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* --- VOLET LATÉRAL (Drawer) --- */}
-      {selectedDeptForUsers && (
-        <div className="fixed inset-0 z-50 flex justify-end">
-          <div className="absolute inset-0 bg-black/30 backdrop-blur-sm transition-opacity" onClick={() => setSelectedDeptForUsers(null)} />
-          
-          <div className="relative w-full max-w-md bg-white h-full shadow-2xl flex flex-col">
-            <div className="p-6 border-b flex justify-between items-center bg-gray-50">
-              <h2 className="text-xl font-bold text-gray-800">Membres : {selectedDeptForUsers.name}</h2>
-              <button onClick={() => setSelectedDeptForUsers(null)} className="text-2xl text-gray-400 hover:text-gray-600">&times;</button>
-            </div>
-
-            {/* Formulaire d'ajout rapide dans le volet */}
-            <div className="p-4 bg-blue-50/50 border-b flex gap-2">
-              <select 
-                className="flex-1 text-sm border rounded-lg p-2 outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                value={userToAddId}
-                onChange={(e) => setUserToAddId(e.target.value)}
-              >
-                <option value="">Ajouter un collaborateur...</option>
-                {allUsers
-                  .filter(u => !deptUsers.some(du => du.id === u.id)) // Cache ceux déjà présents
-                  .map(u => <option key={u.id} value={u.id}>{u.name}</option>)
-                }
-              </select>
-              <button 
-                onClick={handleAddUserToDept}
-                disabled={!userToAddId || loadingUsers}
-                className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-bold disabled:opacity-50"
-              >
-                Ajouter
-              </button>
-            </div>
-
-            <div className="flex-1 p-6 overflow-y-auto space-y-4">
-              {loadingUsers ? <p className="text-center text-gray-400 italic">Chargement des membres...</p> : (
-                deptUsers.length === 0 ? <p className="text-center text-gray-400 italic py-10">Ce service est vide.</p> :
-                deptUsers.map(user => (
-                  <div key={user.id} className="flex items-center justify-between p-3 border rounded-xl hover:bg-gray-50">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold text-xs">
-                        {user.name.charAt(0)}
-                      </div>
-                      <div>
-                        <p className="text-sm font-bold text-gray-700">{user.name}</p>
-                        <p className="text-[10px] text-gray-400">{user.email}</p>
-                      </div>
-                    </div>
-                    <button onClick={() => handleRemoveUserFromDept(user.id)} className="text-[10px] text-red-500 font-bold hover:underline">RETIRER</button>
+      {/* Grid of Departments */}
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {[1, 2, 3].map(i => <Skeleton key={i} className="h-[200px] w-full rounded-xl" />)}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {departments.map((d) => (
+            <Card key={d.id} className="group hover:shadow-md transition-all border-slate-200 overflow-hidden">
+              <CardHeader className="pb-3">
+                <div className="flex justify-between items-start">
+                  <div className="p-2 bg-blue-50 rounded-lg group-hover:bg-blue-600 transition-colors">
+                    <ShieldCheck className="w-5 h-5 text-blue-600 group-hover:text-white" />
                   </div>
-                ))
-              )}
+                  {isAdmin && (
+                    <div className="flex gap-1">
+                      <Button variant="ghost" size="icon" onClick={() => handleOpenEdit(d)} className="h-8 w-8">
+                        <Edit2 className="w-4 h-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon" onClick={() => handleDelete(d.id)} className="h-8 w-8 text-red-500 hover:text-red-600">
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                <CardTitle className="mt-4 text-xl">{d.name}</CardTitle>
+                <CardDescription className="line-clamp-2 min-h-[40px]">
+                  {d.description || "Aucune description fournie pour ce département."}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pb-4">
+                <div className="flex items-center gap-2 text-sm text-slate-600">
+                  <span className="font-semibold text-slate-400 uppercase text-[10px] tracking-wider">Manager</span>
+                  {d.manager ? (
+                    <Badge variant="secondary" className="bg-blue-50 text-blue-700 hover:bg-blue-100 border-none uppercase text-[10px]">
+                      {d.manager.name}
+                    </Badge>
+                  ) : (
+                    <span className="italic text-slate-400">Non assigné</span>
+                  )}
+                </div>
+              </CardContent>
+              <CardFooter className="bg-slate-50/50 border-t p-3">
+                <Button variant="ghost" className="w-full gap-2 text-slate-600" onClick={() => loadMembers(d)}>
+                  <Users className="w-4 h-4" /> Voir les membres
+                </Button>
+              </CardFooter>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Creation/Edition Modal */}
+      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <form onSubmit={handleSubmit}>
+            <DialogHeader>
+              <DialogTitle>{editId ? 'Modifier le département' : 'Créer un département'}</DialogTitle>
+              <DialogDescription>Remplissez les informations ci-dessous pour structurer votre équipe.</DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+              <div className="grid gap-2">
+                <Label htmlFor="name">Nom du département</Label>
+                <Input id="name" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} placeholder="Ex: Ressources Humaines" required />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="desc">Description</Label>
+                <Input id="desc" value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} placeholder="Courte description..." />
+              </div>
+              <div className="grid gap-2">
+                <Label>Manager Responsable</Label>
+                <Select value={formData.managerId} onValueChange={val => setFormData({...formData, managerId: val})}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Sélectionner un utilisateur" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {allUsers.map(u => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="submit" disabled={submitting} className="w-full">
+                {submitting ? "Opération en cours..." : "Enregistrer"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Members Drawer/Overlay */}
+      {selectedDeptMembers && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" onClick={() => setSelectedDeptMembers(null)} />
+          <div className="relative w-full max-w-md bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
+            <div className="p-6 border-b flex justify-between items-center bg-white">
+              <div>
+                <h2 className="font-bold text-xl text-slate-900">Membres</h2>
+                <p className="text-sm text-slate-500">{selectedDeptMembers.name}</p>
+              </div>
+              <Button variant="ghost" size="icon" onClick={() => setSelectedDeptMembers(null)}><X className="w-5 h-5" /></Button>
+            </div>
+            
+            <div className="p-6 space-y-4">
+              <div className="space-y-2">
+                <Label className="text-xs uppercase font-bold text-slate-400">Ajouter un collaborateur</Label>
+                <div className="flex gap-2">
+                  <Select value={userToAddId} onValueChange={setUserToAddId}>
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Choisir..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {allUsers.filter(u => !deptUsers.some(du => du.id === u.id)).map(u => (
+                        <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button size="icon" onClick={async () => {
+                    try {
+                      const u = await DepartmentService.addUserToDepartment(selectedDeptMembers.id, userToAddId);
+                      setDeptUsers([...deptUsers, u]);
+                      setUserToAddId('');
+                      toast({ title: "Ajouté", description: "Membre ajouté au département." });
+                    } catch (err: any) { toast({ variant: "destructive", title: "Erreur", description: err.message }); }
+                  }} disabled={!userToAddId}><UserPlus className="w-4 h-4" /></Button>
+                </div>
+              </div>
+
+              <div className="space-y-3 mt-6">
+                <Label className="text-xs uppercase font-bold text-slate-400">Liste des membres ({deptUsers.length})</Label>
+                <div className="space-y-2">
+                  {deptUsers.map(u => (
+                    <div key={u.id} className="flex justify-between items-center p-3 rounded-xl border border-slate-100 bg-slate-50/50 group">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold text-xs">
+                          {u.name.charAt(0)}
+                        </div>
+                        <span className="text-sm font-medium text-slate-700">{u.name}</span>
+                      </div>
+                      <Button variant="ghost" size="icon" className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 hover:bg-red-50 transition-all" 
+                        onClick={async () => {
+                          if(!confirm("Retirer ce membre ?")) return;
+                          await DepartmentService.removeUserFromDepartment(u.id);
+                          setDeptUsers(prev => prev.filter(item => item.id !== u.id));
+                        }}>
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         </div>
