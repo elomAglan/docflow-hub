@@ -5,13 +5,12 @@ import axios from "axios";
 // Axios Instance
 // -----------------------------
 const api = axios.create({
-  baseURL: "http://localhost:3000",
+  baseURL: import.meta.env.VITE_API_URL || "http://localhost:3000",
   headers: {
     "Content-Type": "application/json",
   },
 });
 
-// Interceptor pour ajouter automatiquement le token JWT
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("token") || localStorage.getItem("access_token");
   if (token && config.headers) {
@@ -20,7 +19,6 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Interceptor pour gérer les erreurs globales
 api.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -41,7 +39,13 @@ export enum AuditAction {
   DOWNLOAD = "DOWNLOAD",
   VIEW = "VIEW",
   LOGIN = "LOGIN",
+  LOGOUT = "LOGOUT", // 🔹 AJOUTÉ : Pour résoudre l'erreur TS2367
   ARCHIVE = "ARCHIVE",
+  RESTORE = "RESTORE",
+  PERMANENT_DELETE = "PERMANENT_DELETE",
+  ADD_MEMBER = "ADD_MEMBER",
+  REMOVE_MEMBER = "REMOVE_MEMBER",
+  ASSIGN_MANAGER = "ASSIGN_MANAGER",
 }
 
 export enum AuditSeverity {
@@ -58,9 +62,13 @@ export interface AuditLog {
   companyId?: string;
   documentId?: string;
   documentName?: string;
+  categoryId?: string;
   categoryName?: string;
+  departmentId?: string;
+  departmentName?: string;
   action: AuditAction;
   severity: AuditSeverity;
+  metadata?: Record<string, any>;
   archived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -73,9 +81,11 @@ export interface AuditFilters {
   action?: AuditAction;
   userId?: string;
   documentId?: string;
+  categoryId?: string;
+  departmentId?: string;
   startDate?: string;
   endDate?: string;
-  archived?: boolean;
+  archived?: boolean | string;
 }
 
 export interface AuditResponse {
@@ -99,9 +109,12 @@ export const AuditService = {
       page: filters.page ?? 1,
       limit: filters.limit ?? 20,
     };
+
     if (filters.action) params.action = filters.action;
     if (filters.userId) params.userId = filters.userId;
     if (filters.documentId) params.documentId = filters.documentId;
+    if (filters.categoryId) params.categoryId = filters.categoryId;
+    if (filters.departmentId) params.departmentId = filters.departmentId;
     if (filters.startDate) params.startDate = filters.startDate;
     if (filters.endDate) params.endDate = filters.endDate;
     if (filters.archived !== undefined) params.archived = filters.archived;
@@ -109,33 +122,23 @@ export const AuditService = {
     return api.get<AuditResponse>("/audit", { params }).then(res => res.data);
   },
 
-  /**
-   * Récupère les logs d’un document spécifique
-   */
+  getByDepartment: (departmentId: string, page = 1, limit = 50) => {
+    return AuditService.getAll({ departmentId, page, limit });
+  },
+
   getByDocument: (documentId: string, page = 1, limit = 50, archived?: boolean) => {
     return AuditService.getAll({ documentId, page, limit, archived });
   },
 
-  /**
-   * Récupère les logs d’un utilisateur spécifique
-   */
   getByUser: (userId: string, page = 1, limit = 50, archived?: boolean) => {
     return AuditService.getAll({ userId, page, limit, archived });
   },
 
-  /**
-   * Récupère uniquement les logs archivés
-   */
   getArchived: (page = 1, limit = 50) => {
     return AuditService.getAll({ page, limit, archived: true });
   },
 
-  /**
-   * Récupère uniquement les logs non archivés
-   */
   getActive: (page = 1, limit = 50) => {
     return AuditService.getAll({ page, limit, archived: false });
   },
 };
-
-
