@@ -1,5 +1,4 @@
 import axios from 'axios';
-// 🔹 Importez le type User depuis le service utilisateur pour être cohérent partout
 import { User } from './users.service'; 
 
 /* =====================================================
@@ -15,17 +14,15 @@ export interface Department {
   createdAt: string;
 }
 
-// 🔹 Ajout du companyId car votre Backend le demande obligatoirement (Validation UUID)
 export interface CreateDepartmentDto {
   name: string;
   description?: string;
-  companyId: string; // 👈 Obligatoire pour le backend actuel
+  companyId: string; 
 }
 
 export interface UpdateDepartmentDto {
   name?: string;
   description?: string;
-  // companyId?: string; // Généralement on ne change pas la company d'un dept
 }
 
 /* =====================================================
@@ -51,6 +48,7 @@ api.interceptors.request.use((config) => {
 ===================================================== */
 
 export const DepartmentService = {
+  // 1. Récupérer tous les départements
   async getAll(): Promise<Department[]> {
     try {
       const res = await api.get<Department[]>('/departments');
@@ -60,6 +58,7 @@ export const DepartmentService = {
     }
   },
 
+  // 2. Récupérer un seul département
   async getOne(id: string): Promise<Department> {
     try {
       const res = await api.get<Department>(`/departments/${id}`);
@@ -69,9 +68,52 @@ export const DepartmentService = {
     }
   },
 
+  // 3. Récupérer les membres d'un département
+  async getDepartmentUsers(id: string): Promise<User[]> {
+    try {
+      const res = await api.get<User[]>(`/departments/${id}/users`);
+      return res.data;
+    } catch (err: any) {
+      throw this.handleError(err, 'getDepartmentUsers');
+    }
+  },
+
+  // 4. AJOUTER un utilisateur à un département (Nouveau !)
+  async addUserToDepartment(departmentId: string, userId: string): Promise<User> {
+    try {
+      const res = await api.patch<User>(`/departments/${departmentId}/users/${userId}`);
+      return res.data;
+    } catch (err: any) {
+      throw this.handleError(err, 'addUserToDepartment');
+    }
+  },
+
+  // 5. RETIRER un utilisateur de son département
+  async removeUserFromDepartment(userId: string): Promise<User> {
+    try {
+      const res = await api.patch<User>(`/departments/users/${userId}/remove-department`);
+      return res.data;
+    } catch (err: any) {
+      throw this.handleError(err, 'removeUserFromDepartment');
+    }
+  },
+
+  // 6. Assigner ou ENLEVER un manager
+  async assignManager(departmentId: string, userId: string | null): Promise<Department> {
+    try {
+      const targetUserId = !userId || userId === "" ? "null" : userId;
+      const res = await api.patch<Department>(
+        `/departments/${departmentId}/manager/${targetUserId}`
+      );
+      return res.data;
+    } catch (err: any) {
+      throw this.handleError(err, 'assignManager');
+    }
+  },
+
+  // 7. Créer un département
   async create(dto: CreateDepartmentDto): Promise<Department> {
     try {
-      // 🔹 On envoie le dto qui contient maintenant le name, description ET companyId
       const res = await api.post<Department>('/departments', dto);
       return res.data;
     } catch (err: any) {
@@ -79,6 +121,7 @@ export const DepartmentService = {
     }
   },
 
+  // 8. Mettre à jour (Nom, Description)
   async update(id: string, dto: UpdateDepartmentDto): Promise<Department> {
     try {
       const res = await api.patch<Department>(`/departments/${id}`, dto);
@@ -88,6 +131,7 @@ export const DepartmentService = {
     }
   },
 
+  // 9. Supprimer le département
   async remove(id: string): Promise<void> {
     try {
       await api.delete(`/departments/${id}`);
@@ -96,19 +140,8 @@ export const DepartmentService = {
     }
   },
 
-  async assignManager(departmentId: string, userId: string): Promise<Department> {
-    try {
-      const res = await api.patch<Department>(
-        `/departments/${departmentId}/manager/${userId}`
-      );
-      return res.data;
-    } catch (err: any) {
-      throw this.handleError(err, 'assignManager');
-    }
-  },
-
+  /* --- Gestion des erreurs --- */
   handleError(err: any, method: string) {
-    // Récupère le message d'erreur du backend (NestJS renvoie souvent un tableau de messages)
     const backendMessage = err.response?.data?.message;
     const message = Array.isArray(backendMessage) 
       ? backendMessage.join(', ') 

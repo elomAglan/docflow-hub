@@ -94,7 +94,7 @@ export default function Upload() {
 
   const handleUpload = async (replace = false) => {
     if (!categoryId) {
-      toast({ title: 'Catégorie manquante', description: 'Veuillez choisir un dossier de destination.', variant: 'destructive' });
+      toast({ title: 'Catégorie manquante', description: 'Veuillez choisir une catégorie.', variant: 'destructive' });
       return;
     }
     
@@ -202,7 +202,7 @@ export default function Upload() {
               <div className="space-y-2">
                 <Label className="text-xs font-bold text-slate-500 uppercase">Catégorie de destination</Label>
                 <Select value={categoryId} onValueChange={setCategoryId}>
-                  <SelectTrigger className="h-11 shadow-sm"><SelectValue placeholder="Choisir un dossier..." /></SelectTrigger>
+                  <SelectTrigger className="h-11 shadow-sm"><SelectValue placeholder="Choisir une catégorie" /></SelectTrigger>
                   <SelectContent>
                     {categories.map(cat => <SelectItem key={cat.id} value={cat.id}>{cat.name}</SelectItem>)}
                   </SelectContent>
