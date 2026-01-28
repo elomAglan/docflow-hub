@@ -24,7 +24,7 @@ import {
 import { 
   Upload, LayoutGrid, Table2, Download, Trash2, Eye,
   MoreVertical, Edit, X, Archive, Loader2, Search,
-  AlertCircle, ZoomIn, ZoomOut, Maximize
+  AlertCircle
 } from 'lucide-react';
 import { useDocumentStore } from '@/store/documentStore';
 import { documentService, Document as DocumentType } from '@/services/document.service';
@@ -59,7 +59,7 @@ export default function Documents() {
   const [previewDoc, setPreviewDoc] = useState<DocumentType | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
-  const [zoomLevel, setZoomLevel] = useState(1);
+  const [previewContent, setPreviewContent] = useState<string | null>(null);
 
   // États de modification
   const [newCategory, setNewCategory] = useState('');
@@ -177,12 +177,65 @@ export default function Documents() {
   const handleView = async (doc: DocumentType) => {
     setPreviewDoc(doc);
     setIsPreviewLoading(true);
-    setZoomLevel(1);
+    setPreviewContent(null);
     try {
       const blob = await documentService.downloadFile(doc.id);
-      const url = window.URL.createObjectURL(blob);
-      if (previewUrl) window.URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(url);
+      const ext = doc.originalName?.split('.').pop()?.toLowerCase();
+      
+      if (['doc', 'docx'].includes(ext || '')) {
+        // Pour les fichiers Word, convertir en HTML avec mammoth
+        try {
+          const { convertToHtml } = await import('mammoth');
+          const arrayBuffer = await blob.arrayBuffer();
+          const result = await convertToHtml({ arrayBuffer });
+          setPreviewContent(result.value);
+        } catch (error) {
+          console.error('Erreur lors de la conversion du document Word', error);
+          toast.error("Impossible de convertir le document Word");
+          setPreviewDoc(null);
+          setIsPreviewLoading(false);
+          return;
+        }
+      } else if (['xls', 'xlsx', 'csv'].includes(ext || '')) {
+        // Pour les fichiers Excel/CSV, convertir en HTML avec xlsx
+        try {
+          const XLSX = await import('xlsx');
+          const arrayBuffer = await blob.arrayBuffer();
+          const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+          
+          let htmlContent = '<div class="space-y-6">';
+          
+          workbook.SheetNames.forEach((sheetName, index) => {
+            const worksheet = workbook.Sheets[sheetName];
+            const html = XLSX.utils.sheet_to_html(worksheet);
+            htmlContent += `
+              <div>
+                <h3 class="text-lg font-semibold mb-3 text-slate-800">${sheetName}</h3>
+                <div class="overflow-x-auto">
+                  ${html}
+                </div>
+              </div>
+            `;
+            if (index < workbook.SheetNames.length - 1) {
+              htmlContent += '<hr class="my-6 border-slate-200" />';
+            }
+          });
+          
+          htmlContent += '</div>';
+          setPreviewContent(htmlContent);
+        } catch (error) {
+          console.error('Erreur lors de la conversion du fichier Excel', error);
+          toast.error("Impossible de convertir le fichier Excel");
+          setPreviewDoc(null);
+          setIsPreviewLoading(false);
+          return;
+        }
+      } else {
+        // Pour les autres types de fichiers, créer une URL blob
+        const url = window.URL.createObjectURL(blob);
+        if (previewUrl) window.URL.revokeObjectURL(previewUrl);
+        setPreviewUrl(url);
+      }
     } catch (error) {
       toast.error("Impossible de charger la prévisualisation");
       setPreviewDoc(null);
@@ -194,14 +247,11 @@ export default function Documents() {
   const closePreview = () => {
     if (previewUrl) window.URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
+    setPreviewContent(null);
     setPreviewDoc(null);
   };
 
-  const handleZoom = (type: 'in' | 'out' | 'reset') => {
-    if (type === 'in') setZoomLevel(prev => Math.min(prev + 0.2, 3));
-    if (type === 'out') setZoomLevel(prev => Math.max(prev - 0.2, 0.5));
-    if (type === 'reset') setZoomLevel(1);
-  };
+
 
   const downloadBlob = (blob: Blob, filename: string) => {
     const url = window.URL.createObjectURL(blob);
@@ -549,13 +599,7 @@ export default function Documents() {
                           <p className="text-[10px] text-slate-400">{formatFileSize(previewDoc.size)}</p>
                         </div>
                     </div>
-                    <div className="flex items-center bg-slate-100 rounded-lg p-1 gap-1 border">
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleZoom('out')}><ZoomOut className="w-4 h-4" /></Button>
-                        <span className="text-xs font-mono w-12 text-center">{Math.round(zoomLevel * 100)}%</span>
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleZoom('in')}><ZoomIn className="w-4 h-4" /></Button>
-                        <div className="w-px h-4 bg-slate-300 mx-1" />
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleZoom('reset')}><Maximize className="w-4 h-4" /></Button>
-                    </div>
+
                     <div className="flex items-center gap-2">
                         <Button variant="outline" size="sm" className="hidden sm:flex" onClick={() => handleSingleDownload(previewDoc)}><Download className="w-4 h-4 mr-2" /> Télécharger</Button>
                         <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full bg-slate-100 hover:bg-red-50 hover:text-red-500" onClick={closePreview}><X className="w-5 h-5" /></Button>
@@ -564,12 +608,46 @@ export default function Documents() {
                 <div className="flex-1 bg-slate-200 relative overflow-auto custom-scrollbar flex items-center justify-center p-4">
                     {isPreviewLoading ? (
                         <div className="h-full w-full flex items-center justify-center bg-white/50 absolute inset-0 z-20"><Loader2 className="w-10 h-10 animate-spin text-blue-600" /></div>
+                    ) : previewContent ? (
+                        <div className="bg-white w-full h-full p-8 overflow-auto rounded-lg shadow-inner">
+                            <style>{`
+                              .preview-content table {
+                                border-collapse: collapse;
+                                width: 100%;
+                                margin-bottom: 1rem;
+                              }
+                              .preview-content th {
+                                background-color: #f0f3f8;
+                                padding: 0.75rem;
+                                text-align: left;
+                                border: 1px solid #cbd5e1;
+                                font-weight: 600;
+                                color: #1e293b;
+                              }
+                              .preview-content td {
+                                padding: 0.75rem;
+                                border: 1px solid #e2e8f0;
+                              }
+                              .preview-content tr:nth-child(even) {
+                                background-color: #f8fafc;
+                              }
+                              .preview-content h3 {
+                                color: #1e293b;
+                                font-weight: 600;
+                                margin-bottom: 1rem;
+                              }
+                            `}</style>
+                            <div 
+                              className="preview-content prose prose-sm max-w-none" 
+                              dangerouslySetInnerHTML={{ __html: previewContent }}
+                            />
+                        </div>
                     ) : previewUrl ? (
                         (() => {
                             const ext = previewDoc.originalName?.split('.').pop()?.toLowerCase() || '';
                             if (['jpg', 'jpeg', 'png', 'webp', 'svg'].includes(ext)) {
                                 return (
-                                    <div className="transition-all duration-200 flex items-center justify-center min-w-full min-h-full p-8" style={{ transform: `scale(${zoomLevel})`, transformOrigin: 'center center' }}>
+                                    <div className="flex items-center justify-center min-w-full min-h-full p-8">
                                         <img src={previewUrl} alt={previewDoc.originalName} className="max-w-full max-h-full object-contain shadow-2xl bg-white p-2" />
                                     </div>
                                 );
@@ -577,7 +655,7 @@ export default function Documents() {
                             if (ext === 'pdf') {
                                 return (
                                     <div className="w-full h-full flex items-center justify-center p-4">
-                                      <iframe src={`${previewUrl}#toolbar=1&zoom=${zoomLevel * 100}`} className="w-full h-full border-none bg-white rounded-lg shadow-inner" style={{ zoom: zoomLevel }} title="Aperçu" />
+                                      <iframe src={`${previewUrl}#toolbar=1`} className="w-full h-full border-none bg-white rounded-lg shadow-inner" title="Aperçu" />
                                     </div>
                                 );
                             }

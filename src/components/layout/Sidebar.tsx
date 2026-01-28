@@ -1,6 +1,7 @@
 import {
   LayoutDashboard, FileText, Tags, Upload, Users, Shield, Settings,
-  Trash2, Lock, Archive, Plus, LogOut, ChevronLeft, ChevronRight, CreditCard
+  Trash2, Lock, Archive, Plus, LogOut, ChevronLeft, ChevronRight, 
+  CreditCard, ClipboardList 
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -14,34 +15,40 @@ interface NavItem {
   icon: React.ComponentType<any>;
   url: string;
   colorClass?: string;
-  adminOnly?: boolean; // Bloque MANAGER et USER
+  adminOnly?: boolean; 
 }
 
-// 1. LISTE DE NAVIGATION GÉNÉRALE
+/* =====================================================
+    1. NAVIGATION GÉNÉRALE
+===================================================== */
 const navItems: NavItem[] = [
-  { title: "Dashboard", icon: LayoutDashboard, url: "/" },
+  // 🔹 DASHBOARD : Restreint à l'ADMIN uniquement
+  { title: "Dashboard", icon: LayoutDashboard, url: "/", adminOnly: true },
+  
   { title: "Upload", icon: Upload, url: "/upload" },
   { title: "Documents", icon: FileText, url: "/documents" },
   { title: "Espace privé", icon: Lock, url: "/private-space", colorClass: "text-blue-600" },
   { title: "Archives", icon: Archive, url: "/archives", colorClass: "text-amber-600" },
   { title: "Corbeille", icon: Trash2, url: "/trash", colorClass: "text-orange-600" },
   { title: "Catégories", icon: Tags, url: "/categories" },
+  { title: "Départements", icon: Users, url: "/departments" }, 
   
-  // --- Éléments restreints (ADMIN uniquement) ---
+  // --- Éléments ADMIN ---
   { title: "Utilisateurs", icon: Users, url: "/users", adminOnly: true },
   { title: "Rôles", icon: Shield, url: "/roles", adminOnly: true },
+  { title: "Audit & Logs", icon: ClipboardList, url: "/audit", adminOnly: true, colorClass: "text-indigo-600" },
   { title: "Paramètres", icon: Settings, url: "/settings", adminOnly: true },
-  
-  // --- Éléments accessibles au Manager ---
-  { title: "Départements", icon: Users, url: "/departments" }, 
 ];
 
-// 2. LISTE POUR LE SUPER ADMIN
+/* =====================================================
+    2. NAVIGATION SUPER ADMIN
+===================================================== */
 const superAdminNavItems: NavItem[] = [
   { title: "Dashboard", icon: LayoutDashboard, url: "/" },
   { title: "Espace privé", icon: Lock, url: "/private-space", colorClass: "text-blue-600" },
   { title: "Abonnements", icon: CreditCard, url: "/subscriptions" },
   { title: "Départements", icon: Users, url: "/departments" },
+  { title: "Audit Global", icon: ClipboardList, url: "/audit", colorClass: "text-indigo-600" },
   { title: "Paramètres", icon: Settings, url: "/settings" },
 ];
 
@@ -50,7 +57,7 @@ export function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Récupération sécurisée du rôle
+  // Récupération du rôle
   const userRole = (() => {
     try {
       const user = JSON.parse(localStorage.getItem("user") || "{}");
@@ -61,9 +68,9 @@ export function Sidebar() {
   const isSuperAdmin = userRole === "SUPER_ADMIN";
   const isAdmin = userRole === "ADMIN";
 
-  // 🔹 LOGIQUE DE FILTRAGE
-  // Si SuperAdmin -> Liste dédiée
-  // Sinon -> Filtre navItems : si adminOnly est true, il faut être ADMIN.
+  // LOGIQUE DE FILTRAGE
+  // Si Admin -> voit tout (items normaux + items adminOnly)
+  // Si User/Manager -> ne voit que les items où adminOnly n'est pas true
   const currentNavItems = isSuperAdmin 
     ? superAdminNavItems 
     : navItems.filter(item => !item.adminOnly || isAdmin);
@@ -75,8 +82,8 @@ export function Sidebar() {
 
   return (
     <aside className={cn(
-        "flex flex-col border-r bg-white transition-all duration-300 h-screen sticky top-0 shadow-sm",
-        collapsed ? "w-16" : "w-64"
+        "flex flex-col border-r bg-white transition-all duration-300 h-screen sticky top-0 shadow-sm z-40",
+        collapsed ? "w-20" : "w-64"
       )}>
       
       {/* Header */}
@@ -108,16 +115,16 @@ export function Sidebar() {
               key={item.url}
               to={item.url}
               className={cn(
-                "group flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-all duration-200",
+                "group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200",
                 "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-                isActive && "bg-blue-50 text-blue-700 font-medium",
+                isActive && "bg-blue-50 text-blue-700 font-semibold",
                 collapsed ? "justify-center px-2" : ""
               )}
               title={collapsed ? item.title : undefined}
             >
               <item.icon className={cn(
-                  "w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110 group-hover:rotate-3",
-                  item.colorClass ? item.colorClass : isActive ? "text-blue-600" : "text-slate-500"
+                  "w-5 h-5 shrink-0",
+                  item.colorClass ? item.colorClass : isActive ? "text-blue-600" : "text-slate-400"
                 )} 
               />
               {!collapsed && <span>{item.title}</span>}
@@ -125,19 +132,16 @@ export function Sidebar() {
           );
         })}
 
-        {/* Super Admin : Bouton Création d'entreprise */}
-        {isSuperAdmin && (
+        {/* Action Super Admin */}
+        {isSuperAdmin && !collapsed && (
           <div className="pt-4 mt-4 border-t border-slate-100">
             <Button
               variant="outline"
-              className={cn(
-                "w-full gap-2 border-dashed border-blue-300 text-blue-600 bg-blue-50/50 hover:bg-blue-100 group",
-                collapsed && "px-0 border-none h-10 w-10 mx-auto"
-              )}
+              className="w-full gap-2 border-dashed border-blue-200 text-blue-600 hover:bg-blue-50"
               onClick={() => navigate("/add-company")}
             >
-              <Plus className="w-4 h-4 transition-transform group-hover:scale-125" />
-              {!collapsed && "Créer entreprise"}
+              <Plus className="w-4 h-4" />
+              Créer entreprise
             </Button>
           </div>
         )}
@@ -149,12 +153,12 @@ export function Sidebar() {
           variant="ghost"
           onClick={handleLogout}
           className={cn(
-            "group w-full flex items-center gap-2 text-red-600 hover:bg-red-50 transition-all", 
+            "group w-full flex items-center gap-2 text-red-600 hover:bg-red-50", 
             collapsed ? "justify-center px-0" : "justify-start px-3"
           )}
         >
           <LogOut className="w-5 h-5 shrink-0 transition-transform group-hover:-translate-x-1" />
-          {!collapsed && <span className="font-medium">Déconnexion</span>}
+          {!collapsed && <span className="font-semibold">Déconnexion</span>}
         </Button>
       </div>
     </aside>
