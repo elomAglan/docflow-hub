@@ -30,22 +30,20 @@ import Login from "./pages/Login";
 import Trash from "./pages/Trash"; 
 import NotFound from "./pages/NotFound";
 import { DepartmentsPage } from './pages/DepartmentsPage';
-
-
-
-// 🔹 Nouvelle page Subscription
 import SubscriptionsPage from "./pages/SubscriptionsPage";
+
+// 💬 Nouvelle page de Chat
+import ChatPage from "./pages/ChatPage"; // Assure-toi de créer ce fichier
 
 // Services
 import { authService } from "@/services/authService";
 
 const queryClient = new QueryClient();
 
-// Layout principal (Sidebar + Topbar + Contenu)
+// Layout principal
 const MainLayout = () => {
   const token = authService.getToken();
 
-  // Redirection vers login si non connecté
   if (!token) return <Navigate to="/login" replace />;
 
   return (
@@ -79,27 +77,31 @@ const App = () => {
             <Route element={<MainLayout />}>
               <Route path="/" element={<Dashboard />} />
               
+              {/* Documents & Espaces */}
               <Route path="/documents" element={<Documents />} />
               <Route path="/documents/:id" element={<DocumentDetail />} />
-              
-              <Route path="/archives" element={<Archives />} />
               <Route path="/private-space" element={<PrivateSpace />} />
+              <Route path="/archives" element={<Archives />} />
               <Route path="/trash" element={<Trash />} />
               
+              {/* Catégories & Départements */}
               <Route path="/categories" element={<Categories />} />
               <Route path="/categories/:id" element={<CategoryDetail />} />
+              <Route path="/departments" element={<DepartmentsPage />} />
               
+              {/* Actions & Admin */}
               <Route path="/upload" element={<Upload />} />
               <Route path="/users" element={<Users />} />
               <Route path="/roles" element={<Roles />} />
               <Route path="/audit" element={<Audit />} />
+              <Route path="/add-company" element={<AddCompany />} />
+              
+              {/* 💬 ROUTE CHAT (Celle que tu voulais) */}
+              <Route path="/chat" element={<ChatPage />} />
+
+              {/* Paramètres & Profil */}
               <Route path="/settings" element={<Settings />} />
               <Route path="/profile" element={<Profile />} />
-              <Route path="/add-company" element={<AddCompany />} />
-              <Route path="/departments" element={<DepartmentsPage />} />
-
-
-              {/* 🔹 Route Abonnements */}
               <Route path="/subscriptions" element={<SubscriptionsPage />} />
             </Route>
 

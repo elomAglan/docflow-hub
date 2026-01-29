@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -37,6 +37,7 @@ import { DocumentTable } from '../components/documents/DocumentTable';
 
 export default function Documents() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { viewMode, setViewMode } = useDocumentStore();
   
   const [allDocuments, setAllDocuments] = useState<DocumentType[]>([]);
@@ -83,6 +84,15 @@ export default function Documents() {
   // Correction : Utilisation de hasRole(['manager']) car isManager n'existe pas
   const isManager = authService.hasRole(['manager']);
   const canChangeVisibility = isAdmin || isManager;
+
+  // Récupérer la recherche depuis les paramètres d'URL
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const searchParam = params.get('search');
+    if (searchParam) {
+      setSearchQuery(decodeURIComponent(searchParam));
+    }
+  }, [location.search]);
 
   /* ======================= DATA FETCH ======================= */
   const fetchDocuments = async () => {

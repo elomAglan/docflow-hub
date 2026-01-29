@@ -96,17 +96,26 @@ export const profileService = {
   },
 
   changePassword: async (currentPassword: string, newPassword: string): Promise<{ message: string }> => {
-    const res = await fetch(`${API_URL}/users/change-password`, {
+    // ⚠️ Correction de l'URL : ajout de "/me" avant "/password"
+    const res = await fetch(`${API_URL}/users/me/password`, {
       method: "PATCH",
       headers: getAuthHeaders(),
-      body: JSON.stringify({ currentPassword, newPassword }),
+      body: JSON.stringify({ 
+        currentPassword, // Doit être identique au nom dans ChangePasswordDto
+        newPassword      // Doit être identique au nom dans ChangePasswordDto
+      }),
     });
 
     if (!res.ok) {
       const err = await res.json();
+      // NestJS renvoie souvent les erreurs de validation dans un tableau "message"
       const msg = Array.isArray(err.message) ? err.message[0] : err.message;
+      
+      // Si l'erreur est "property currentPassword should not exist", 
+      // c'est que le backend a reçu la requête sur une autre route qui n'attend pas ce DTO.
       throw new Error(msg || "Erreur lors du changement de mot de passe");
     }
+    
     return res.json();
   }
 };
