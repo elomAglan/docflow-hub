@@ -101,9 +101,10 @@ const App = () => {
   const [, setLoggedIn] = useState(!!authService.getToken());
   const refreshAuth = () => setLoggedIn(!!authService.getToken());
 
-  // 🔹 ADMIN et SUPERADMIN ont accès à tout
+  // 🔹 ADMIN et SUPERADMIN ont accès à tout ce qui touche à la structure globale
   const FULL_ACCESS = ["ADMIN", "SUPERADMIN", "SUPER_ADMIN"];
-  // 🔹 Accès étendu au Manager pour la gestion opérationnelle
+  
+  // 🔹 Accès pour la gestion des comptes et départements (Admin + Manager)
   const ADMIN_MANAGER_ROLES = ["ADMIN", "SUPERADMIN", "SUPER_ADMIN", "MANAGER"];
 
   return (
@@ -118,9 +119,14 @@ const App = () => {
             <Route element={<MainLayout />}>
               <Route path="/" element={<HomeRedirect />} />
               
+              {/* 🟢 ROUTES ACCESSIBLES À TOUS (Authentifiés) */}
               <Route path="/upload" element={<Upload />} />
               <Route path="/documents" element={<Documents />} />
               <Route path="/documents/:id" element={<DocumentDetail />} />
+              {/* Déplacé ici pour que USER y ait accès */}
+              <Route path="/archives" element={<Archives />} />
+              <Route path="/trash" element={<Trash />} />
+              
               <Route path="/categories" element={<Categories />} />
               <Route path="/categories/:id" element={<CategoryDetail />} />
               <Route path="/chat" element={<ChatPage />} />
@@ -129,21 +135,15 @@ const App = () => {
               <Route path="/private-space" element={<PrivateSpace />} />
               <Route path="/subscription-history" element={<SubscriptionHistoryPage />} />
 
-              {/* Accès Admin + Manager */}
+              {/* 🛡️ ACCÈS ADMIN + MANAGER SEULEMENT (Gestion d'équipe) */}
               <Route path="/users" element={
                 <ProtectedRoute allowedRoles={ADMIN_MANAGER_ROLES}><Users /></ProtectedRoute>
               } />
               <Route path="/departments" element={
                 <ProtectedRoute allowedRoles={ADMIN_MANAGER_ROLES}><DepartmentsPage /></ProtectedRoute>
               } />
-              <Route path="/archives" element={
-                <ProtectedRoute allowedRoles={ADMIN_MANAGER_ROLES}><Archives /></ProtectedRoute>
-              } />
-              <Route path="/trash" element={
-                <ProtectedRoute allowedRoles={ADMIN_MANAGER_ROLES}><Trash /></ProtectedRoute>
-              } />
 
-              {/* 🛡️ Accès Admin + SuperAdmin (Ajout de ADMIN ici) */}
+              {/* 🛡️ ACCÈS ADMIN + SUPERADMIN SEULEMENT (Structure & Audit) */}
               <Route path="/subscriptions" element={
                 <ProtectedRoute allowedRoles={FULL_ACCESS}><SubscriptionsPage /></ProtectedRoute>
               } />

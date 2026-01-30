@@ -1,7 +1,13 @@
 import { authService } from './authService';
 
-// 🔹 Types de permissions (ajout de 'archive')
-export type Permission = 'upload' | 'delete' | 'view' | 'download' | 'archive';
+// 🔹 Types de permissions (Ajout de 'update')
+export type Permission = 
+  | 'upload' 
+  | 'delete' 
+  | 'view' 
+  | 'download' 
+  | 'archive' 
+  | 'update'; // ✅ Ajouté ici
 
 // 🔹 Interface du Rôle (Réception)
 export interface Role {
@@ -49,13 +55,14 @@ export const rolesService = {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
+      // On jette l'erreur avec le message du backend si disponible
       throw new Error(err?.message || 'Erreur lors de la récupération des rôles');
     }
 
     return res.json();
   },
 
-  // Alias pour compatibilité
+  // Alias pour compatibilité avec certains composants
   getAllRoles: async (): Promise<Role[]> => {
     return rolesService.getRoles();
   },
@@ -79,7 +86,7 @@ export const rolesService = {
   // 🔹 Mettre à jour un rôle
   updateRole: async (roleId: string | number, data: UpdateRoleDto): Promise<Role> => {
     const res = await fetch(`${API_URL}/roles/${roleId}`, {
-      method: 'PATCH', // ✅ correspond à @Patch(':id') dans NestJS
+      method: 'PATCH', // ✅ Correspond à @Patch(':id') dans NestJS
       headers: getAuthHeaders(),
       body: JSON.stringify(data),
     });
@@ -101,6 +108,7 @@ export const rolesService = {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
+      // Très important : ici le backend renvoie souvent 403 (système) ou 409 (utilisé)
       throw new Error(err?.message || 'Erreur lors de la suppression du rôle');
     }
   },

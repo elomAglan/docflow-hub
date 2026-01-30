@@ -186,7 +186,7 @@ export const DepartmentsPage: React.FC = () => {
             </DialogHeader>
             <div className="grid gap-4 py-4">
               <div className="grid gap-2">
-                <Label htmlFor="name">Nom du département</Label>
+                <Label htmlFor="name">Nom du département *</Label>
                 <Input id="name" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} placeholder="Ex: Ressources Humaines" required />
               </div>
               <div className="grid gap-2">
@@ -194,7 +194,7 @@ export const DepartmentsPage: React.FC = () => {
                 <Input id="desc" value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} placeholder="Courte description..." />
               </div>
               <div className="grid gap-2">
-                <Label>Manager Responsable</Label>
+                <Label>Manager Responsable *</Label>
                 <Select value={formData.managerId} onValueChange={val => setFormData({...formData, managerId: val})}>
                   <SelectTrigger>
                     <SelectValue placeholder="Sélectionner un utilisateur" />
