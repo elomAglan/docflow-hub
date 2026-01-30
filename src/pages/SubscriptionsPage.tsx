@@ -5,10 +5,10 @@ import { Plan } from "../types/plan";
 import toast, { Toaster } from "react-hot-toast";
 import { 
   MoreVertical, RefreshCw, ArrowUpCircle, ArrowDownCircle, 
-  Lock, Unlock, Search, Calendar, ShieldCheck, ShieldAlert 
+  Lock, Unlock, Search 
 } from "lucide-react";
 
-// --- Sous-composant pour le Menu d'actions ---
+// --- Sous-composant Menu d'actions ---
 const ActionMenu: React.FC<{
   company: Company;
   onRenew: () => void;
@@ -33,13 +33,16 @@ const ActionMenu: React.FC<{
     <div ref={menuRef} className="relative inline-block text-left">
       <button 
         onClick={() => setIsOpen(!isOpen)}
-        className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+        className="p-2 hover:bg-gray-100 rounded-full transition-colors focus:outline-none"
       >
         <MoreVertical className="w-5 h-5 text-gray-500" />
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 z-10 mt-2 w-48 origin-top-right rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none border border-gray-100">
+        <div 
+          className="absolute right-0 z-50 mt-2 w-48 origin-top-right rounded-md bg-white shadow-xl ring-1 ring-black ring-opacity-5 focus:outline-none border border-gray-100"
+          style={{ top: '100%' }}
+        >
           <div className="py-1">
             <button onClick={() => { onRenew(); setIsOpen(false); }} className={actionClasses}>
               <RefreshCw className="w-4 h-4 mr-2 text-blue-500" /> Renouveler
@@ -69,7 +72,7 @@ const ActionMenu: React.FC<{
 const Modal: React.FC<any> = ({ isOpen, onClose, onConfirm, title, message, loading }) => {
   if (!isOpen) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 text-slate-900">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 text-slate-900">
       <div className="w-full max-w-md bg-white rounded-xl shadow-2xl p-6 transform transition-all">
         <h3 className="text-xl font-bold mb-2">{title}</h3>
         <p className="text-gray-600 mb-6">{message}</p>
@@ -97,44 +100,39 @@ const Modal: React.FC<any> = ({ isOpen, onClose, onConfirm, title, message, load
 // --- Page Principale ---
 const SubscriptionsPage: React.FC = () => {
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [modalConfig, setModalConfig] = useState<any>({ isOpen: false, title: "", message: "", onConfirm: () => {} });
+  const [plans, setPlans] = useState<Plan[]>([]);
 
   useEffect(() => {
-    Promise.all([fetchCompanies(), fetchPlans()]).finally(() => setLoading(false));
+    const init = async () => {
+      try {
+        const data = await subscriptionsService.getCompanies();
+        setCompanies(data);
+        const plansData = await subscriptionsService.getPlans();
+        setPlans(plansData);
+      } catch (e: any) {
+        toast.error("Erreur lors du chargement des données");
+      } finally {
+        setLoading(false);
+      }
+    };
+    init();
   }, []);
 
-  const fetchCompanies = async () => {
-    try {
-      const data = await subscriptionsService.getCompanies();
-      setCompanies(data);
-    } catch { toast.error("Erreur lors du chargement des entreprises"); }
-  };
-
-  const fetchPlans = async () => {
-    try {
-      const data = await subscriptionsService.getPlans();
-      setPlans(data);
-    } catch { }
-  };
-
-  // Les fonctions handleRenew, handleToggle, handlePlanChange restent identiques au niveau logique...
-  // (Je les omets ici pour la brièveté du code UI, mais garde les tiennes)
-  
   const handleRenew = (id: string) => {
     setModalConfig({
       isOpen: true,
       title: "Renouvellement",
-      message: "Voulez-vous vraiment renouveler l'abonnement pour une nouvelle période ?",
+      message: "Voulez-vous vraiment renouveler l'abonnement ?",
       onConfirm: async () => {
         setIsSubmitting(true);
         try {
           const updated = await subscriptionsService.renewSubscription(id);
           setCompanies(prev => prev.map(c => c.id === updated.id ? updated : c));
-          toast.success("Abonnement renouvelé avec succès");
+          toast.success("Abonnement renouvelé");
           setModalConfig((prev: any) => ({ ...prev, isOpen: false }));
         } catch (e: any) { toast.error(e.message); } 
         finally { setIsSubmitting(false); }
@@ -147,7 +145,7 @@ const SubscriptionsPage: React.FC = () => {
     setModalConfig({
       isOpen: true,
       title: isBlocking ? "Bloquer l'accès" : "Réactiver l'accès",
-      message: `Êtes-vous sûr de vouloir changer le statut de ${company.name} ?`,
+      message: `Changer le statut de ${company.name} ?`,
       onConfirm: async () => {
         setIsSubmitting(true);
         try {
@@ -164,25 +162,22 @@ const SubscriptionsPage: React.FC = () => {
   };
 
   const handlePlanChange = (company: Company, type: 'upgrade' | 'downgrade') => {
-    const sorted = [...plans].sort((a,b) => parseFloat(a.monthlyPrice as any) - parseFloat(b.monthlyPrice as any));
-    const target = type === 'upgrade' 
-      ? sorted.find(p => parseFloat(p.monthlyPrice as any) > parseFloat(company.plan.monthlyPrice as any))
-      : sorted.reverse().find(p => parseFloat(p.monthlyPrice as any) < parseFloat(company.plan.monthlyPrice as any));
-
-    if (!target) return toast.error("Aucun plan disponible dans cette direction");
-
     setModalConfig({
       isOpen: true,
-      title: type === 'upgrade' ? "Upgrade Abonnement" : "Downgrade Abonnement",
-      message: `Voulez-vous passer ${company.name} au plan ${target.name} ?`,
+      title: type === 'upgrade' ? "Upgrade" : "Downgrade",
+      message: `Voulez-vous vraiment ${type} le plan pour ${company.name} ?`,
       onConfirm: async () => {
         setIsSubmitting(true);
         try {
-          const updated = type === 'upgrade' 
-            ? await subscriptionsService.upgradeSubscription(company.id, target, parseFloat(target.monthlyPrice as any))
-            : await subscriptionsService.requestDowngrade(company.id, target);
+          let updated;
+          if (type === 'upgrade') {
+            updated = await subscriptionsService.upgradeSubscription(company.id);
+          } else {
+            const lowestPlan = plans[0]; // <-- plan choisi côté frontend
+            updated = await subscriptionsService.requestDowngrade(company.id, lowestPlan);
+          }
           setCompanies(prev => prev.map(c => c.id === updated.id ? updated : c));
-          toast.success("Modification du plan effectuée");
+          toast.success("Plan modifié");
           setModalConfig((prev: any) => ({ ...prev, isOpen: false }));
         } catch (e: any) { toast.error(e.message); } 
         finally { setIsSubmitting(false); }
@@ -205,73 +200,54 @@ const SubscriptionsPage: React.FC = () => {
       <div className="max-w-7xl mx-auto">
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
           <div>
-            <h1 className="text-3xl font-extrabold text-slate-900">Gestion des Abonnements</h1>
-            <p className="text-slate-500 mt-1">Supervisez et gérez les licences de vos clients.</p>
+            <h1 className="text-3xl font-extrabold text-slate-900">Abonnements</h1>
           </div>
           
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
             <input 
               type="text"
-              placeholder="Rechercher un client..."
-              className="pl-10 pr-4 py-2 border border-gray-200 rounded-xl w-full md:w-80 focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none shadow-sm"
+              placeholder="Rechercher..."
+              className="pl-10 pr-4 py-2 border border-gray-200 rounded-xl w-full md:w-80 outline-none shadow-sm focus:ring-2 focus:ring-indigo-500"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
         </header>
 
-        <main className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <main className="bg-white rounded-2xl shadow-sm border border-gray-100">
           {loading ? (
-            <div className="flex flex-col items-center justify-center p-20 space-y-4">
-               <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
-               <p className="text-slate-500 animate-pulse">Chargement des données...</p>
+            <div className="flex flex-col items-center justify-center p-20">
+               <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+               <p className="text-slate-500">Chargement...</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="w-full">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50 border-b border-gray-100 text-slate-600">
                     <th className="px-6 py-4 font-semibold text-sm">Client</th>
-                    <th className="px-6 py-4 font-semibold text-sm">Plan Actuel</th>
+                    <th className="px-6 py-4 font-semibold text-sm">Plan</th>
                     <th className="px-6 py-4 font-semibold text-sm text-center">Expiration</th>
                     <th className="px-6 py-4 font-semibold text-sm text-center">Statut</th>
                     <th className="px-6 py-4 font-semibold text-sm text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-50">
+                <tbody className="divide-y divide-gray-50 min-h-[400px]">
                   {filtered.length > 0 ? filtered.map(company => (
-                    <tr key={company.id} className="hover:bg-indigo-50/30 transition-colors group">
+                    <tr key={company.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-6 py-4">
                         <div className="font-bold text-slate-800">{company.name}</div>
-                        <div className="text-xs text-slate-400 font-mono tracking-tighter">{company.id}</div>
                       </td>
                       <td className="px-6 py-4">
-                        <span className="inline-flex flex-col">
-                          <span className="font-medium text-indigo-700">{company.plan.name}</span>
-                          {company.pendingDowngrade && (
-                            <span className="text-[10px] text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded mt-1 border border-orange-100 uppercase tracking-wider">
-                              Downgrade en attente
-                            </span>
-                          )}
-                        </span>
+                        <span className="font-medium text-indigo-700">{company.plan.name}</span>
+                      </td>
+                      <td className="px-6 py-4 text-center text-sm">
+                        {company.subscriptionEnd ? new Date(company.subscriptionEnd).toLocaleDateString() : "-"}
                       </td>
                       <td className="px-6 py-4 text-center">
-                        <div className="flex items-center justify-center text-sm text-slate-600">
-                          <Calendar className="w-4 h-4 mr-2 text-slate-400" />
-                          {company.subscriptionEnd ? new Date(company.subscriptionEnd).toLocaleDateString() : "Indéfini"}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide
-                          ${company.isActive 
-                            ? 'bg-green-100 text-green-700' 
-                            : 'bg-red-100 text-red-700'}`}>
-                          {company.isActive ? (
-                            <><ShieldCheck className="w-3 h-3 mr-1" /> Actif</>
-                          ) : (
-                            <><ShieldAlert className="w-3 h-3 mr-1" /> Bloqué</>
-                          )}
+                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${company.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                          {company.isActive ? "Actif" : "Bloqué"}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right">
@@ -286,8 +262,8 @@ const SubscriptionsPage: React.FC = () => {
                     </tr>
                   )) : (
                     <tr>
-                      <td colSpan={5} className="px-6 py-12 text-center text-slate-400 italic">
-                        Aucune entreprise trouvée pour "{searchTerm}"
+                      <td colSpan={5} className="px-6 py-20 text-center text-slate-400">
+                        Aucun résultat
                       </td>
                     </tr>
                   )}
