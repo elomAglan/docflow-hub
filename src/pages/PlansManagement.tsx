@@ -1,0 +1,210 @@
+import React, { useState, useEffect } from "react";
+import { Plan } from "../types/plan";
+import { plansService } from "@/services/plan.service";
+import { Save, Edit2, Trash2, Plus, HardDrive, Users, Clock, X, RefreshCw } from "lucide-react";
+import toast from "react-hot-toast";
+
+// ✅ On a supprimé l'interface Props ici pour rendre le composant indépendant
+
+const PlansManagement: React.FC = () => {
+  const [plans, setPlans] = useState<Plan[]>([]); // Gère son propre état
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
+  const [tempPlan, setTempPlan] = useState<Partial<Plan> | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
+
+  // 🔹 Fonction de chargement interne
+  const fetchPlans = async () => {
+    try {
+      const data = await plansService.getPlans();
+      setPlans(data);
+    } catch (error) {
+      toast.error("Erreur lors de la récupération des plans");
+    } finally {
+      setInitialLoading(false);
+    }
+  };
+
+  // 🔹 Charger les données au montage
+  useEffect(() => {
+    fetchPlans();
+  }, []);
+
+  const startEdit = (plan: Plan) => {
+    setEditingId(plan.id);
+    setTempPlan({ ...plan });
+  };
+
+  const startCreate = () => {
+    setIsCreating(true);
+    setTempPlan({
+      name: "",
+      monthlyPrice: 0,
+      storageLimit: 1, 
+      maxUsers: 1,
+      durationDays: 30
+    });
+  };
+
+  const handleSave = async () => {
+    if (!tempPlan || !tempPlan.name) return toast.error("Le nom est requis");
+    
+    setLoading(true);
+    try {
+      if (isCreating) {
+        await plansService.createPlan(tempPlan);
+        toast.success("Nouveau plan créé !");
+      } else if (editingId) {
+        await plansService.updatePlan(editingId, tempPlan);
+        toast.success("Plan mis à jour !");
+      }
+      
+      setEditingId(null);
+      setIsCreating(false);
+      fetchPlans(); // 🔄 Rafraîchissement interne
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || "Une erreur est survenue");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!window.confirm("Supprimer ce plan ?")) return;
+    try {
+      await plansService.deletePlan(id);
+      toast.success("Plan supprimé");
+      fetchPlans();
+    } catch (error) {
+      toast.error("Erreur lors de la suppression");
+    }
+  };
+
+  const cancel = () => {
+    setEditingId(null);
+    setIsCreating(false);
+    setTempPlan(null);
+  };
+
+  if (initialLoading) {
+    return (
+      <div className="flex h-full items-center justify-center p-20">
+        <RefreshCw className="w-8 h-8 animate-spin text-indigo-500" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-8 max-w-7xl mx-auto">
+      <div className="mb-8">
+        <h1 className="text-2xl font-bold text-slate-900">Gestion des Plans</h1>
+        <p className="text-slate-500 text-sm">Configurez les offres et tarifs du système.</p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {[...plans, ...(isCreating ? [tempPlan as Plan] : [])].map((plan, index) => {
+          const isCurrentlyEditing = editingId === plan.id || (isCreating && index === plans.length);
+          
+          return (
+            <div 
+              key={plan.id || 'new-plan'} 
+              className={`relative bg-white rounded-2xl border-2 transition-all p-6 shadow-sm
+                ${isCurrentlyEditing ? 'border-indigo-500 ring-4 ring-indigo-50 shadow-xl' : 'border-gray-100'}`}
+            >
+              <div className="flex justify-between items-start mb-6">
+                <div className="flex-1 mr-4">
+                  {isCurrentlyEditing ? (
+                    <input 
+                      autoFocus
+                      className="text-xl font-bold border-b-2 border-indigo-300 outline-none w-full bg-indigo-50/50 px-2 py-1 rounded"
+                      value={tempPlan?.name}
+                      onChange={e => setTempPlan(prev => ({ ...prev!, name: e.target.value }))}
+                    />
+                  ) : (
+                    <h3 className="text-xl font-bold capitalize text-slate-800">{plan.name}</h3>
+                  )}
+                </div>
+                
+                <div className="flex gap-1">
+                  {isCurrentlyEditing ? (
+                    <>
+                      <button onClick={handleSave} disabled={loading} className="p-2 bg-green-50 text-green-600 rounded-lg">
+                        <Save className="w-5 h-5" />
+                      </button>
+                      <button onClick={cancel} className="p-2 bg-gray-50 text-gray-400 rounded-lg">
+                        <X className="w-5 h-5" />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button onClick={() => startEdit(plan)} className="p-2 text-slate-400 hover:text-indigo-600 rounded-lg">
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button onClick={() => handleDelete(plan.id)} className="p-2 text-slate-400 hover:text-red-600 rounded-lg">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Contenu Specs (Stockage, Users, etc.) */}
+              <div className="space-y-5">
+                <div className="flex items-baseline">
+                  {isCurrentlyEditing ? (
+                    <div className="flex items-center bg-slate-50 rounded-lg px-3 py-2 w-full">
+                      <input 
+                        type="number"
+                        className="text-3xl font-bold w-full bg-transparent outline-none"
+                        value={tempPlan?.monthlyPrice}
+                        onChange={e => setTempPlan(prev => ({ ...prev!, monthlyPrice: parseFloat(e.target.value) }))}
+                      />
+                      <span className="ml-1 font-bold text-slate-400 text-xl">€</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-baseline">
+                      <span className="text-4xl font-black text-slate-900">{plan.monthlyPrice}</span>
+                      <span className="text-slate-400 font-medium ml-2 text-lg">€ / mois</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-4 border-t border-gray-100 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center text-slate-600">
+                      <HardDrive className="w-5 h-5 mr-3 text-indigo-500" />
+                      <span className="text-sm font-medium">Stockage (Go)</span>
+                    </div>
+                    {isCurrentlyEditing ? (
+                      <input 
+                        type="number" 
+                        className="w-16 border-b-2 border-slate-200 outline-none text-right font-bold"
+                        value={tempPlan ? (tempPlan.id ? (tempPlan.storageLimit ?? 0) / (1024**3) : tempPlan.storageLimit) : 0} 
+                        onChange={e => setTempPlan(prev => ({ ...prev!, storageLimit: parseFloat(e.target.value) }))}
+                      />
+                    ) : (
+                      <span className="text-sm font-bold text-slate-800">{(plan.storageLimit ?? 0) / (1024**3)} Go</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        
+        {!isCreating && (
+          <button 
+            onClick={startCreate}
+            className="border-2 border-dashed border-slate-200 rounded-2xl flex flex-col items-center justify-center p-12 text-slate-400 hover:border-indigo-300 hover:bg-indigo-50/30 transition-all"
+          >
+            <Plus className="w-8 h-8 mb-4" />
+            <span className="font-bold text-lg">Ajouter un plan</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default PlansManagement;

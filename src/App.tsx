@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -33,6 +33,9 @@ import { DepartmentsPage } from './pages/DepartmentsPage';
 import SubscriptionsPage from "./pages/SubscriptionsPage";
 import SubscriptionHistoryPage from "./pages/SubscriptionHistoryPage";
 import ChatPage from "./pages/ChatPage";
+
+// 🚀 IMPORTATION AJOUTÉE POUR CORRIGER L'ERREUR
+import PlansManagement from "./pages/PlansManagement"; 
 
 // Services
 import { authService } from "@/services/authService";
@@ -71,9 +74,7 @@ const ProtectedRoute = ({ children, allowedRoles }: { children: JSX.Element, all
  */
 const HomeRedirect = () => {
   const role = getUserRole();
-  // Seuls ADMIN et SUPERADMIN voient le dashboard.
   const isFullAdmin = ["ADMIN", "SUPERADMIN", "SUPER_ADMIN"].includes(role);
-  
   return isFullAdmin ? <Dashboard /> : <Navigate to="/upload" replace />;
 };
 
@@ -101,10 +102,7 @@ const App = () => {
   const [, setLoggedIn] = useState(!!authService.getToken());
   const refreshAuth = () => setLoggedIn(!!authService.getToken());
 
-  // 🔹 ADMIN et SUPERADMIN ont accès à tout ce qui touche à la structure globale
   const FULL_ACCESS = ["ADMIN", "SUPERADMIN", "SUPER_ADMIN"];
-  
-  // 🔹 Accès pour la gestion des comptes et départements (Admin + Manager)
   const ADMIN_MANAGER_ROLES = ["ADMIN", "SUPERADMIN", "SUPER_ADMIN", "MANAGER"];
 
   return (
@@ -119,14 +117,12 @@ const App = () => {
             <Route element={<MainLayout />}>
               <Route path="/" element={<HomeRedirect />} />
               
-              {/* 🟢 ROUTES ACCESSIBLES À TOUS (Authentifiés) */}
+              {/* 🟢 ROUTES ACCESSIBLES À TOUS */}
               <Route path="/upload" element={<Upload />} />
               <Route path="/documents" element={<Documents />} />
               <Route path="/documents/:id" element={<DocumentDetail />} />
-              {/* Déplacé ici pour que USER y ait accès */}
               <Route path="/archives" element={<Archives />} />
               <Route path="/trash" element={<Trash />} />
-              
               <Route path="/categories" element={<Categories />} />
               <Route path="/categories/:id" element={<CategoryDetail />} />
               <Route path="/chat" element={<ChatPage />} />
@@ -135,7 +131,7 @@ const App = () => {
               <Route path="/private-space" element={<PrivateSpace />} />
               <Route path="/subscription-history" element={<SubscriptionHistoryPage />} />
 
-              {/* 🛡️ ACCÈS ADMIN + MANAGER SEULEMENT (Gestion d'équipe) */}
+              {/* 🛡️ ACCÈS ADMIN + MANAGER */}
               <Route path="/users" element={
                 <ProtectedRoute allowedRoles={ADMIN_MANAGER_ROLES}><Users /></ProtectedRoute>
               } />
@@ -143,10 +139,18 @@ const App = () => {
                 <ProtectedRoute allowedRoles={ADMIN_MANAGER_ROLES}><DepartmentsPage /></ProtectedRoute>
               } />
 
-              {/* 🛡️ ACCÈS ADMIN + SUPERADMIN SEULEMENT (Structure & Audit) */}
+              {/* 🛡️ ACCÈS ADMIN + SUPERADMIN */}
               <Route path="/subscriptions" element={
                 <ProtectedRoute allowedRoles={FULL_ACCESS}><SubscriptionsPage /></ProtectedRoute>
               } />
+
+              {/* ✅ LA ROUTE QUI CAUSAIT L'ERREUR EST MAINTENANT FONCTIONNELLE */}
+              <Route path="/plans-config" element={
+                <ProtectedRoute allowedRoles={FULL_ACCESS}>
+                  <PlansManagement />
+                </ProtectedRoute>
+              } />
+
               <Route path="/add-company" element={
                 <ProtectedRoute allowedRoles={FULL_ACCESS}><AddCompany /></ProtectedRoute>
               } />
@@ -156,7 +160,6 @@ const App = () => {
               <Route path="/roles" element={
                 <ProtectedRoute allowedRoles={FULL_ACCESS}><Roles /></ProtectedRoute>
               } />
-
             </Route>
 
             <Route path="*" element={<NotFound />} />

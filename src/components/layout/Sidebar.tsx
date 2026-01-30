@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, FileText, Tags, Upload, Users, Shield, Settings,
   Trash2, Lock, Archive, Plus, LogOut, ChevronLeft, ChevronRight, 
-  CreditCard, ClipboardList, Building2, History 
+  CreditCard, ClipboardList, Building2, History, Layers 
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -18,10 +18,11 @@ interface NavItem {
   roles?: string[]; 
 }
 
+/**
+ * Menu pour les ADMIN et USERS standards
+ */
 const navItems: NavItem[] = [
-  // 🔹 Dashboard restreint à l'ADMIN uniquement (retrait du MANAGER)
   { title: "Dashboard", icon: LayoutDashboard, url: "/", roles: ["ADMIN"] },
-  
   { title: "Upload", icon: Upload, url: "/upload", colorClass: "text-blue-500" },
   { title: "Documents", icon: FileText, url: "/documents" },
   { title: "Espace privé", icon: Lock, url: "/private-space", colorClass: "text-indigo-600" },
@@ -38,11 +39,18 @@ const navItems: NavItem[] = [
   { title: "Paramètres", icon: Settings, url: "/settings", roles: ["ADMIN"] },
 ];
 
+/**
+ * Menu spécifique pour le SUPERADMIN (Gestion multi-entreprises et plans)
+ */
 const superAdminNavItems: NavItem[] = [
   { title: "Dashboard", icon: LayoutDashboard, url: "/" },
   { title: "Espace privé", icon: Lock, url: "/private-space", colorClass: "text-blue-600" },
+  
+  // Gestion commerciale (Plans et Abonnements)
+  { title: "Configuration Plans", icon: Layers, url: "/plans-config", colorClass: "text-indigo-600" },
   { title: "Abonnements", icon: CreditCard, url: "/subscriptions", colorClass: "text-emerald-600" },
   { title: "Historique Subs", icon: History, url: "/subscription-history", colorClass: "text-orange-500" },
+  
   { title: "Audit Global", icon: ClipboardList, url: "/audit" },
   { title: "Paramètres", icon: Settings, url: "/settings" },
 ];
