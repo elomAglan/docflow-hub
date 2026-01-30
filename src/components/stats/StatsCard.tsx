@@ -1,44 +1,27 @@
-import { LucideIcon } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
-import { cn } from '@/lib/utils';
+import { LucideIcon } from "lucide-react";
+import { cn } from "@/lib/utils"; // Assure-toi d'importer cn
 
 interface StatsCardProps {
   title: string;
   value: string | number;
   icon: LucideIcon;
-  trend?: {
-    value: number;
-    isPositive: boolean;
-  };
-  variant?: 'default' | 'success' | 'warning' | 'destructive';
+  className?: string; // Ajoute cette ligne
+  variant?: "default" | "success" | "warning"; // Optionnel si tu l'utilises
 }
 
-export function StatsCard({ title, value, icon: Icon, trend, variant = 'default' }: StatsCardProps) {
-  const variantStyles = {
-    default: 'bg-primary/10 text-primary',
-    success: 'bg-success/10 text-success',
-    warning: 'bg-warning/10 text-warning',
-    destructive: 'bg-destructive/10 text-destructive',
-  };
-
+export function StatsCard({ title, value, icon: Icon, className, variant = "default" }: StatsCardProps) {
   return (
-    <Card className="shadow-card hover:shadow-card-hover transition-shadow">
-      <CardContent className="p-6">
-        <div className="flex items-start justify-between">
-          <div className="flex-1">
-            <p className="text-sm font-medium text-muted-foreground">{title}</p>
-            <p className="text-3xl font-bold mt-2">{value}</p>
-            {trend && (
-              <p className={cn('text-sm mt-2', trend.isPositive ? 'text-success' : 'text-destructive')}>
-                {trend.isPositive ? '+' : ''}{trend.value}% ce mois
-              </p>
-            )}
-          </div>
-          <div className={cn('p-3 rounded-xl', variantStyles[variant])}>
-            <Icon className="w-6 h-6" />
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+    <div className={cn(
+      "p-6 rounded-2xl border bg-white shadow-sm flex items-center gap-4", 
+      className // On injecte la classe reçue ici
+    )}>
+      <div className="p-3 rounded-xl bg-slate-50">
+        <Icon className="w-5 h-5 text-slate-400" />
+      </div>
+      <div>
+        <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">{title}</p>
+        <p className="text-2xl font-black text-slate-900">{value}</p>
+      </div>
+    </div>
   );
 }

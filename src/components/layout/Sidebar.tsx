@@ -14,43 +14,31 @@ interface NavItem {
   title: string;
   icon: React.ComponentType<any>;
   url: string;
-  colorClass?: string;
   roles?: string[]; 
 }
 
-/**
- * Menu pour les ADMIN et USERS standards
- */
 const navItems: NavItem[] = [
-  { title: "Dashboard", icon: LayoutDashboard, url: "/", roles: ["ADMIN"] },
-  { title: "Upload", icon: Upload, url: "/upload", colorClass: "text-blue-500" },
+  { title: "Tableau de bord", icon: LayoutDashboard, url: "/", roles: ["ADMIN"] },
+  { title: "Téléverser", icon: Upload, url: "/upload" },
   { title: "Documents", icon: FileText, url: "/documents" },
-  { title: "Espace privé", icon: Lock, url: "/private-space", colorClass: "text-indigo-600" },
-  { title: "Archives", icon: Archive, url: "/archives", colorClass: "text-amber-600" },
-  { title: "Corbeille", icon: Trash2, url: "/trash", colorClass: "text-rose-600" },
+  { title: "Espace privé", icon: Lock, url: "/private-space" },
+  { title: "Archives", icon: Archive, url: "/archives" },
+  { title: "Corbeille", icon: Trash2, url: "/trash" },
   { title: "Catégories", icon: Tags, url: "/categories" },
-  
-  { title: "Mon Abonnement", icon: History, url: "/subscription-history", roles: ["ADMIN"], colorClass: "text-emerald-600" },
-
-  { title: "Départements", icon: Building2, url: "/departments", roles: ["ADMIN", "MANAGER"], colorClass: "text-cyan-600" }, 
-  { title: "Utilisateurs", icon: Users, url: "/users", roles: ["ADMIN", "MANAGER"], colorClass: "text-emerald-600" },
+  { title: "Abonnement", icon: History, url: "/subscription-history", roles: ["ADMIN"] },
+  { title: "Départements", icon: Building2, url: "/departments", roles: ["ADMIN", "MANAGER"] }, 
+  { title: "Utilisateurs", icon: Users, url: "/users", roles: ["ADMIN", "MANAGER"] },
   { title: "Rôles", icon: Shield, url: "/roles", roles: ["ADMIN"] },
-  { title: "Audit & Logs", icon: ClipboardList, url: "/audit", roles: ["ADMIN"], colorClass: "text-slate-500" },
+  { title: "Audit & Logs", icon: ClipboardList, url: "/audit", roles: ["ADMIN"] },
   { title: "Paramètres", icon: Settings, url: "/settings", roles: ["ADMIN"] },
 ];
 
-/**
- * Menu spécifique pour le SUPERADMIN (Gestion multi-entreprises et plans)
- */
 const superAdminNavItems: NavItem[] = [
   { title: "Dashboard", icon: LayoutDashboard, url: "/" },
-  { title: "Espace privé", icon: Lock, url: "/private-space", colorClass: "text-blue-600" },
-  
-  // Gestion commerciale (Plans et Abonnements)
-  { title: "Configuration Plans", icon: Layers, url: "/plans-config", colorClass: "text-indigo-600" },
-  { title: "Abonnements", icon: CreditCard, url: "/subscriptions", colorClass: "text-emerald-600" },
-  { title: "Historique Subs", icon: History, url: "/subscription-history", colorClass: "text-orange-500" },
-  
+  { title: "Espace privé", icon: Lock, url: "/private-space" },
+  { title: "Configuration Plans", icon: Layers, url: "/plans-config" },
+  { title: "Abonnements", icon: CreditCard, url: "/subscriptions" },
+  { title: "Historique Subs", icon: History, url: "/subscription-history" },
   { title: "Audit Global", icon: ClipboardList, url: "/audit" },
   { title: "Paramètres", icon: Settings, url: "/settings" },
 ];
@@ -84,30 +72,36 @@ export function Sidebar() {
 
   return (
     <aside className={cn(
-        "flex flex-col border-r bg-white transition-all duration-300 h-screen sticky top-0 shadow-sm z-40",
+        "flex flex-col border-r bg-white transition-all duration-300 h-screen sticky top-0 z-40 shadow-[1px_0_0_0_rgba(0,0,0,0.05)]",
         collapsed ? "w-20" : "w-64"
       )}>
       
-      <div className="flex items-center justify-between p-4 border-b h-16 shrink-0">
-        {!collapsed && (
-          <div className="flex items-center gap-2 animate-in fade-in duration-500">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center shadow-sm">
-              <FileText className="w-5 h-5 text-white" />
+      {/* Header avec Logo et Toggle de réduction intégré */}
+      <div className="flex items-center px-4 h-20 shrink-0 border-b border-slate-50">
+        <div className={cn("flex items-center w-full transition-all", collapsed ? "justify-center" : "justify-between")}>
+            <div className="flex items-center gap-3">
+              <img src="/paper.png" alt="Logo" className="w-8 h-8 object-contain shrink-0" />
+              {!collapsed && (
+                <span className="font-black text-lg tracking-tighter text-slate-900 animate-in fade-in slide-in-from-left-1 duration-200">
+                  DOCFLOW
+                </span>
+              )}
             </div>
-            <span className="font-bold text-lg text-slate-800 tracking-tight">DocFlow</span>
-          </div>
-        )}
-        <Button 
-          variant="ghost" 
-          size="icon" 
-          onClick={() => setCollapsed(!collapsed)} 
-          className={cn("text-slate-500 hover:bg-slate-100", collapsed && "mx-auto")}
-        >
-          {collapsed ? <ChevronRight className="w-5 h-5" /> : <ChevronLeft className="w-5 h-5" />}
-        </Button>
+            
+            <button 
+              onClick={() => setCollapsed(!collapsed)}
+              className={cn(
+                "p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-900 transition-colors",
+                collapsed ? "absolute -right-3 top-7 bg-white border border-slate-200 shadow-sm z-50 rounded-full" : ""
+              )}
+            >
+              {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+            </button>
+        </div>
       </div>
 
-      <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+      {/* Navigation principale */}
+      <nav className="flex-1 px-3 space-y-1 overflow-y-auto py-6 custom-scrollbar">
         {currentNavItems.map((item) => {
           const isActive = location.pathname === item.url;
           return (
@@ -115,48 +109,47 @@ export function Sidebar() {
               key={item.url}
               to={item.url}
               className={cn(
-                "group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200",
-                "text-slate-600 hover:bg-slate-50 hover:text-blue-600",
-                isActive && "bg-blue-50 text-blue-700 font-semibold",
-                collapsed ? "justify-center px-2" : ""
+                "group flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] transition-all duration-200",
+                "text-slate-500 hover:bg-slate-50 hover:text-slate-900",
+                isActive && "bg-slate-900 text-white font-bold shadow-md shadow-slate-200 hover:bg-slate-800 hover:text-white",
+                collapsed ? "justify-center px-0 w-11 mx-auto" : ""
               )}
             >
               <item.icon className={cn(
-                  "w-5 h-5 shrink-0 transition-transform duration-200 ease-out group-hover:scale-110", 
-                  item.colorClass && !isActive ? item.colorClass : isActive ? "text-blue-600" : "text-slate-400 group-hover:text-blue-500"
+                  "w-4.5 h-4.5 shrink-0", 
+                  isActive ? "text-white" : "text-slate-400 group-hover:text-slate-900"
                 )} 
               />
-              {!collapsed && <span className="truncate">{item.title}</span>}
+              {!collapsed && <span className="truncate tracking-tight">{item.title}</span>}
             </NavLink>
           );
         })}
 
         {isSuperAdmin && !collapsed && (
-          <div className="pt-4 mt-4 border-t border-slate-100 px-2">
+          <div className="pt-6 mt-6 border-t border-slate-100 px-2">
             <Button
-              variant="outline"
-              className="w-full gap-2 border-dashed border-blue-200 text-blue-600 hover:bg-blue-50 transition-colors"
+              className="w-full gap-2 bg-slate-50 text-slate-900 hover:bg-slate-100 border border-slate-200 rounded-xl h-10 shadow-none transition-all"
               onClick={() => navigate("/add-company")}
             >
               <Plus className="w-4 h-4" />
-              Créer entreprise
+              <span className="text-[11px] font-bold uppercase tracking-wider">Entreprise</span>
             </Button>
           </div>
         )}
       </nav>
 
-      <div className="p-3 border-t bg-slate-50/50">
-        <Button
-          variant="ghost"
+      {/* Section Footer : Déconnexion uniquement */}
+      <div className="p-3 border-t border-slate-50">
+        <button
           onClick={handleLogout}
           className={cn(
-            "w-full flex items-center gap-2 text-red-600 hover:bg-red-50 transition-colors", 
-            collapsed ? "justify-center px-0" : "justify-start px-3"
+            "w-full flex items-center gap-3 px-3 py-3 rounded-xl text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition-all text-sm font-semibold", 
+            collapsed ? "justify-center px-0 w-11 mx-auto" : "justify-start"
           )}
         >
-          <LogOut className="w-5 h-5 shrink-0" />
-          {!collapsed && <span className="font-semibold text-sm">Déconnexion</span>}
-        </Button>
+          <LogOut className="w-4.5 h-4.5 shrink-0" />
+          {!collapsed && <span>Déconnexion</span>}
+        </button>
       </div>
     </aside>
   );
