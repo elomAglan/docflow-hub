@@ -1,20 +1,20 @@
 import React, { useState, useEffect } from "react";
 import { Plan } from "../types/plan";
 import { plansService } from "@/services/plan.service";
-import { Save, Edit2, Trash2, Plus, HardDrive, Users, Clock, X, RefreshCw } from "lucide-react";
+import { 
+  Save, Edit2, Trash2, Plus, HardDrive, Users, 
+  Clock, X, RefreshCw, Building2 
+} from "lucide-react";
 import toast from "react-hot-toast";
 
-// ✅ On a supprimé l'interface Props ici pour rendre le composant indépendant
-
 const PlansManagement: React.FC = () => {
-  const [plans, setPlans] = useState<Plan[]>([]); // Gère son propre état
+  const [plans, setPlans] = useState<Plan[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [tempPlan, setTempPlan] = useState<Partial<Plan> | null>(null);
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
 
-  // 🔹 Fonction de chargement interne
   const fetchPlans = async () => {
     try {
       const data = await plansService.getPlans();
@@ -26,14 +26,17 @@ const PlansManagement: React.FC = () => {
     }
   };
 
-  // 🔹 Charger les données au montage
   useEffect(() => {
     fetchPlans();
   }, []);
 
   const startEdit = (plan: Plan) => {
     setEditingId(plan.id);
-    setTempPlan({ ...plan });
+    // On convertit les octets en Go pour que l'input affiche une valeur lisible
+    setTempPlan({ 
+      ...plan, 
+      storageLimit: plan.storageLimit / Math.pow(1024, 3) 
+    });
   };
 
   const startCreate = () => {
@@ -43,6 +46,7 @@ const PlansManagement: React.FC = () => {
       monthlyPrice: 0,
       storageLimit: 1, 
       maxUsers: 1,
+      maxDepartments: 5, // Valeur par défaut
       durationDays: 30
     });
   };
@@ -60,9 +64,8 @@ const PlansManagement: React.FC = () => {
         toast.success("Plan mis à jour !");
       }
       
-      setEditingId(null);
-      setIsCreating(false);
-      fetchPlans(); // 🔄 Rafraîchissement interne
+      cancel();
+      fetchPlans();
     } catch (error: any) {
       toast.error(error.response?.data?.message || "Une erreur est survenue");
     } finally {
@@ -117,6 +120,7 @@ const PlansManagement: React.FC = () => {
                   {isCurrentlyEditing ? (
                     <input 
                       autoFocus
+                      placeholder="Nom du plan"
                       className="text-xl font-bold border-b-2 border-indigo-300 outline-none w-full bg-indigo-50/50 px-2 py-1 rounded"
                       value={tempPlan?.name}
                       onChange={e => setTempPlan(prev => ({ ...prev!, name: e.target.value }))}
@@ -129,10 +133,10 @@ const PlansManagement: React.FC = () => {
                 <div className="flex gap-1">
                   {isCurrentlyEditing ? (
                     <>
-                      <button onClick={handleSave} disabled={loading} className="p-2 bg-green-50 text-green-600 rounded-lg">
+                      <button onClick={handleSave} disabled={loading} className="p-2 bg-green-50 text-green-600 rounded-lg hover:bg-green-100">
                         <Save className="w-5 h-5" />
                       </button>
-                      <button onClick={cancel} className="p-2 bg-gray-50 text-gray-400 rounded-lg">
+                      <button onClick={cancel} className="p-2 bg-gray-50 text-gray-400 rounded-lg hover:bg-gray-100">
                         <X className="w-5 h-5" />
                       </button>
                     </>
@@ -149,7 +153,6 @@ const PlansManagement: React.FC = () => {
                 </div>
               </div>
 
-              {/* Contenu Specs (Stockage, Users, etc.) */}
               <div className="space-y-5">
                 <div className="flex items-baseline">
                   {isCurrentlyEditing ? (
@@ -171,6 +174,7 @@ const PlansManagement: React.FC = () => {
                 </div>
 
                 <div className="pt-4 border-t border-gray-100 space-y-4">
+                  {/* Stockage */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center text-slate-600">
                       <HardDrive className="w-5 h-5 mr-3 text-indigo-500" />
@@ -179,12 +183,70 @@ const PlansManagement: React.FC = () => {
                     {isCurrentlyEditing ? (
                       <input 
                         type="number" 
-                        className="w-16 border-b-2 border-slate-200 outline-none text-right font-bold"
-                        value={tempPlan ? (tempPlan.id ? (tempPlan.storageLimit ?? 0) / (1024**3) : tempPlan.storageLimit) : 0} 
+                        className="w-16 border-b-2 border-slate-200 outline-none text-right font-bold text-indigo-600"
+                        value={tempPlan?.storageLimit} 
                         onChange={e => setTempPlan(prev => ({ ...prev!, storageLimit: parseFloat(e.target.value) }))}
                       />
                     ) : (
-                      <span className="text-sm font-bold text-slate-800">{(plan.storageLimit ?? 0) / (1024**3)} Go</span>
+                      <span className="text-sm font-bold text-slate-800">
+                        {plan.storageLimit / Math.pow(1024, 3)} Go
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Utilisateurs */}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center text-slate-600">
+                      <Users className="w-5 h-5 mr-3 text-emerald-500" />
+                      <span className="text-sm font-medium">Utilisateurs max</span>
+                    </div>
+                    {isCurrentlyEditing ? (
+                      <input 
+                        type="number" 
+                        className="w-16 border-b-2 border-slate-200 outline-none text-right font-bold text-emerald-600"
+                        value={tempPlan?.maxUsers} 
+                        onChange={e => setTempPlan(prev => ({ ...prev!, maxUsers: parseInt(e.target.value) }))}
+                      />
+                    ) : (
+                      <span className="text-sm font-bold text-slate-800">{plan.maxUsers}</span>
+                    )}
+                  </div>
+
+                  {/* Départements (NOUVEAU) */}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center text-slate-600">
+                      <Building2 className="w-5 h-5 mr-3 text-amber-500" />
+                      <span className="text-sm font-medium">Départements max</span>
+                    </div>
+                    {isCurrentlyEditing ? (
+                      <input 
+                        type="number" 
+                        className="w-16 border-b-2 border-slate-200 outline-none text-right font-bold text-amber-600"
+                        value={tempPlan?.maxDepartments} 
+                        onChange={e => setTempPlan(prev => ({ ...prev!, maxDepartments: parseInt(e.target.value) }))}
+                      />
+                    ) : (
+                      <span className="text-sm font-bold text-slate-800">{plan.maxDepartments}</span>
+                    )}
+                  </div>
+
+                  {/* Durée */}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center text-slate-600">
+                      <Clock className="w-5 h-5 mr-3 text-slate-400" />
+                      <span className="text-sm font-medium">Durée (jours)</span>
+                    </div>
+                    {isCurrentlyEditing ? (
+                      <input 
+                        type="number" 
+                        className="w-16 border-b-2 border-slate-200 outline-none text-right font-bold"
+                        value={tempPlan?.durationDays} 
+                        onChange={e => setTempPlan(prev => ({ ...prev!, durationDays: parseInt(e.target.value) }))}
+                      />
+                    ) : (
+                      <span className="text-sm font-bold text-slate-800">
+                        {plan.durationDays === 0 ? "Illimité" : `${plan.durationDays} j`}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -196,9 +258,9 @@ const PlansManagement: React.FC = () => {
         {!isCreating && (
           <button 
             onClick={startCreate}
-            className="border-2 border-dashed border-slate-200 rounded-2xl flex flex-col items-center justify-center p-12 text-slate-400 hover:border-indigo-300 hover:bg-indigo-50/30 transition-all"
+            className="border-2 border-dashed border-slate-200 rounded-2xl flex flex-col items-center justify-center p-12 text-slate-400 hover:border-indigo-300 hover:bg-indigo-50/30 transition-all group"
           >
-            <Plus className="w-8 h-8 mb-4" />
+            <Plus className="w-8 h-8 mb-4 group-hover:scale-110 transition-transform" />
             <span className="font-bold text-lg">Ajouter un plan</span>
           </button>
         )}
