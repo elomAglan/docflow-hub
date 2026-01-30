@@ -3,53 +3,52 @@ import { Plan } from "../types/plan";
 
 const API_URL = (import.meta.env?.VITE_API_URL) || "http://localhost:3000";
 
+const api = axios.create({
+  baseURL: API_URL,
+});
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem("token");
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
 export const plansService = {
+  /** 🔹 Récupérer tous les plans (reçoit des Go du backend) */
   async getPlans(): Promise<Plan[]> {
-    const response = await axios.get<Plan[]>(`${API_URL}/plans`);
+    const response = await api.get<Plan[]>("/plans");
     return response.data;
   },
 
-  /**
-   * 🔹 Créer un nouveau plan
-   */
+  /** 🔹 Créer un nouveau plan (envoie des Go au backend) */
   async createPlan(planData: Partial<Plan>): Promise<Plan> {
-    // On extrait uniquement ce dont on a besoin pour éviter d'envoyer des champs parasites
-    const { id, ...cleanData } = planData; 
-    
-    const payload = { ...cleanData };
-    
-    if (payload.storageLimit) {
-      payload.storageLimit = payload.storageLimit * Math.pow(1024, 3);
-    }
-
-    const response = await axios.post<Plan>(`${API_URL}/plans`, payload);
+    const { id, ...payload } = planData as any;
+    // On envoie la valeur telle quelle (ex: 10), le backend fera le * 1024^3
+    const response = await api.post<Plan>("/plans", payload);
     return response.data;
   },
 
-  /**
-   * 🔹 Mettre à jour un plan existant
-   */
+  /** 🔹 Mettre à jour un plan (envoie des Go au backend) */
   async updatePlan(id: string, updateData: Partial<Plan>): Promise<Plan> {
-    // ⚠️ CRUCIAL : On retire l'id et les dates du payload JSON
-    // NestJS rejette la requête si l'ID est dans le body d'un PATCH
-    const { id: _, createdAt, updatedAt, ...cleanData } = updateData as any;
-
-    const payload = { ...cleanData };
-
-    if (payload.storageLimit) {
-      payload.storageLimit = payload.storageLimit * Math.pow(1024, 3);
-    }
-
-    // L'ID est passé dans l'URL, pas dans le payload
-    const response = await axios.patch<Plan>(`${API_URL}/plans/${id}`, payload);
+    const { id: _, createdAt, updatedAt, ...payload } = updateData as any;
+    
+    // Le backend s'occupe de la conversion si storageLimit est présent
+    const response = await api.patch<Plan>(`/plans/${id}`, payload);
     return response.data;
   },
 
   async deletePlan(id: string): Promise<void> {
-    await axios.delete(`${API_URL}/plans/${id}`);
+    await api.delete(`/plans/${id}`);
   },
 
-  bytesToGB(bytes: number): number {
-    return bytes / Math.pow(1024, 3);
+  /** * 🔹 Optionnel : Cette fonction ne sert plus à rien pour les appels API,
+   * mais tu peux la garder si tu as besoin de convertir des données 
+   * locales qui seraient encore en octets.
+   */
+  bytesToGB(bytes: number | undefined | null): number {
+    if (!bytes || bytes < 1024) return 0;
+    return Math.round((bytes / Math.pow(1024, 3)) * 100) / 100;
   }
 };

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Plan } from "../types/plan";
-import { plansService } from "@/services/plan.service";
+import { plansService } from "@/services/plan.service"; // Vérifie le pluriel ici
 import { 
   Save, Edit2, Trash2, Plus, HardDrive, Users, 
   Clock, X, RefreshCw, Building2 
@@ -32,11 +32,8 @@ const PlansManagement: React.FC = () => {
 
   const startEdit = (plan: Plan) => {
     setEditingId(plan.id);
-    // On convertit les octets en Go pour que l'input affiche une valeur lisible
-    setTempPlan({ 
-      ...plan, 
-      storageLimit: plan.storageLimit / Math.pow(1024, 3) 
-    });
+    // 💡 PLUS BESOIN de diviser par 1024^3, le backend envoie déjà des Go
+    setTempPlan({ ...plan });
   };
 
   const startCreate = () => {
@@ -46,8 +43,9 @@ const PlansManagement: React.FC = () => {
       monthlyPrice: 0,
       storageLimit: 1, 
       maxUsers: 1,
-      maxDepartments: 5, // Valeur par défaut
-      durationDays: 30
+      maxDepartments: 5,
+      durationDays: 30,
+      currency: "EUR"
     });
   };
 
@@ -63,7 +61,6 @@ const PlansManagement: React.FC = () => {
         await plansService.updatePlan(editingId, tempPlan);
         toast.success("Plan mis à jour !");
       }
-      
       cancel();
       fetchPlans();
     } catch (error: any) {
@@ -115,6 +112,7 @@ const PlansManagement: React.FC = () => {
               className={`relative bg-white rounded-2xl border-2 transition-all p-6 shadow-sm
                 ${isCurrentlyEditing ? 'border-indigo-500 ring-4 ring-indigo-50 shadow-xl' : 'border-gray-100'}`}
             >
+              {/* Header: Nom et Boutons */}
               <div className="flex justify-between items-start mb-6">
                 <div className="flex-1 mr-4">
                   {isCurrentlyEditing ? (
@@ -129,7 +127,6 @@ const PlansManagement: React.FC = () => {
                     <h3 className="text-xl font-bold capitalize text-slate-800">{plan.name}</h3>
                   )}
                 </div>
-                
                 <div className="flex gap-1">
                   {isCurrentlyEditing ? (
                     <>
@@ -153,6 +150,7 @@ const PlansManagement: React.FC = () => {
                 </div>
               </div>
 
+              {/* Prix */}
               <div className="space-y-5">
                 <div className="flex items-baseline">
                   {isCurrentlyEditing ? (
@@ -163,18 +161,19 @@ const PlansManagement: React.FC = () => {
                         value={tempPlan?.monthlyPrice}
                         onChange={e => setTempPlan(prev => ({ ...prev!, monthlyPrice: parseFloat(e.target.value) }))}
                       />
-                      <span className="ml-1 font-bold text-slate-400 text-xl">€</span>
+                      <span className="ml-1 font-bold text-slate-400 text-xl">{plan.currency || '€'}</span>
                     </div>
                   ) : (
                     <div className="flex items-baseline">
                       <span className="text-4xl font-black text-slate-900">{plan.monthlyPrice}</span>
-                      <span className="text-slate-400 font-medium ml-2 text-lg">€ / mois</span>
+                      <span className="text-slate-400 font-medium ml-2 text-lg">{plan.currency || '€'} / mois</span>
                     </div>
                   )}
                 </div>
 
+                {/* Détails Techniques */}
                 <div className="pt-4 border-t border-gray-100 space-y-4">
-                  {/* Stockage */}
+                  {/* Stockage (Go) */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center text-slate-600">
                       <HardDrive className="w-5 h-5 mr-3 text-indigo-500" />
@@ -189,7 +188,7 @@ const PlansManagement: React.FC = () => {
                       />
                     ) : (
                       <span className="text-sm font-bold text-slate-800">
-                        {plan.storageLimit / Math.pow(1024, 3)} Go
+                        {plan.storageLimit} Go {/* 💡 Affichage direct */}
                       </span>
                     )}
                   </div>
@@ -198,7 +197,7 @@ const PlansManagement: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center text-slate-600">
                       <Users className="w-5 h-5 mr-3 text-emerald-500" />
-                      <span className="text-sm font-medium">Utilisateurs max</span>
+                      <span className="text-sm font-medium">Utilisateurs</span>
                     </div>
                     {isCurrentlyEditing ? (
                       <input 
@@ -212,11 +211,11 @@ const PlansManagement: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Départements (NOUVEAU) */}
+                  {/* Départements */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center text-slate-600">
                       <Building2 className="w-5 h-5 mr-3 text-amber-500" />
-                      <span className="text-sm font-medium">Départements max</span>
+                      <span className="text-sm font-medium">Départements</span>
                     </div>
                     {isCurrentlyEditing ? (
                       <input 
@@ -234,7 +233,7 @@ const PlansManagement: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center text-slate-600">
                       <Clock className="w-5 h-5 mr-3 text-slate-400" />
-                      <span className="text-sm font-medium">Durée (jours)</span>
+                      <span className="text-sm font-medium">Validité</span>
                     </div>
                     {isCurrentlyEditing ? (
                       <input 

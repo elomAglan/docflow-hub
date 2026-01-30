@@ -1,13 +1,11 @@
-// src/services/companies.service.ts
-
-// ✅ Types pour l'appel API
+// 1. Les Interfaces
 export interface Plan {
   id: string;
   name: string;
   storageLimit: number;
   monthlyPrice: number;
   maxUsers: number;
-  durationDays: number; // Durée du plan en jours
+  durationDays: number;
 }
 
 export interface Company {
@@ -19,10 +17,11 @@ export interface Company {
   phonePrimary: string;
   phoneSecondary?: string;
   plan: Plan;
-  subscriptionStart: string; // ISO string
-  subscriptionEnd: string | null; // ISO string ou null si illimité
+  subscriptionStart: string;
+  subscriptionEnd: string | null;
   isActive: boolean;
   usersCount: number;
+  storageUsed: number;
 }
 
 export interface Admin {
@@ -30,7 +29,6 @@ export interface Admin {
   name: string;
   email: string;
   role: string;
-  companyId?: string;
 }
 
 export interface CreateCompanyData {
@@ -40,42 +38,43 @@ export interface CreateCompanyData {
   city: string;
   phonePrimary: string;
   phoneSecondary?: string;
-  plan?: string; // optionnel
+  planId: string;
   adminName: string;
   adminEmail: string;
   adminPassword: string;
 }
 
 export interface CreateCompanyResponse {
-  company: Company;
-  admin: Admin;
+  message: string;
+  companyId: string;
 }
 
-// ✅ URL en dur pour éviter l'erreur "process is not defined" dans le navigateur
+// 2. Les Constantes et Utilitaires (Indispensables pour corriger tes erreurs)
 const API_URL = "http://localhost:3000";
 
-// 🔹 Fonction utilitaire pour les headers avec token
 const getHeaders = () => {
   const token = localStorage.getItem("token");
-  return {
+  const headers: HeadersInit = {
     "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  return headers;
 };
 
-// 🔹 Fonction utilitaire pour gérer les erreurs API
 const handleResponse = async <T>(res: Response): Promise<T> => {
   const data = await res.json();
   if (!res.ok) {
     const errorMsg = Array.isArray(data.message) ? data.message[0] : data.message;
-    throw new Error(errorMsg || "Erreur inconnue de l'API");
+    throw new Error(errorMsg || "Erreur serveur");
   }
   return data as T;
 };
 
-// 🔹 Service
+// 3. Le Service
 export const companiesService = {
-  /** 🔹 Crée une nouvelle entreprise avec admin */
+  /** 🔹 Crée une nouvelle entreprise (SuperAdmin) */
   createCompany: async (data: CreateCompanyData): Promise<CreateCompanyResponse> => {
     const res = await fetch(`${API_URL}/companies`, {
       method: "POST",
@@ -85,34 +84,29 @@ export const companiesService = {
     return handleResponse<CreateCompanyResponse>(res);
   },
 
-  /** 🔹 Récupérer la company du user connecté */
+  /** 🔹 Récupérer l'organisation de l'utilisateur actuel */
   getMyCompany: async (): Promise<Company> => {
     const res = await fetch(`${API_URL}/companies/me`, {
+      method: "GET",
       headers: getHeaders(),
     });
     return handleResponse<Company>(res);
   },
 
- /** 🔹 Mettre à jour la company du user connecté */
-updateMyCompany: async (data: {
-  name?: string;
-  companyType?: string;
-  country?: string;
-  city?: string;
-  phonePrimary?: string;
-  phoneSecondary?: string;
-}): Promise<Company> => {
-  const res = await fetch(`${API_URL}/companies/me`, {
-    method: "PATCH",
-    headers: getHeaders(),
-    body: JSON.stringify(data),
-  });
-  return handleResponse<Company>(res);
-}
-,
-  /** 🔹 Récupérer toutes les entreprises (super admin) */
+  /** 🔹 Mettre à jour son organisation */
+  updateMyCompany: async (data: Partial<Omit<Company, 'id' | 'plan' | 'isActive' | 'usersCount'>>): Promise<Company> => {
+    const res = await fetch(`${API_URL}/companies/me`, {
+      method: "PATCH",
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+    });
+    return handleResponse<Company>(res);
+  },
+
+  /** 🔹 Liste globale (SuperAdmin) */
   getAllCompanies: async (): Promise<Company[]> => {
     const res = await fetch(`${API_URL}/companies`, {
+      method: "GET",
       headers: getHeaders(),
     });
     return handleResponse<Company[]>(res);

@@ -1,32 +1,67 @@
-// src/pages/AddCompany.tsx
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { companiesService, CreateCompanyData } from '@/services/companies.service';
+import { plansService } from '@/services/plan.service'; // Import de ton service corrigé
+import { Plan } from '@/types/plan'; // Import de ton type Plan
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Mail, User, Building, Lock, Phone, CheckCircle2 } from 'lucide-react';
+import { Mail, User, Building, Lock, Phone, CheckCircle2, Globe, MapPin, Loader2 } from 'lucide-react';
+import { useToast } from '@/components/ui/use-toast';
 
 export default function AddCompany() {
+  const { toast } = useToast();
+
+  // États du formulaire
   const [companyName, setCompanyName] = useState('');
-  const [companyType, setCompanyType] = useState('Entreprise'); // champ obligatoire
-  const [country, setCountry] = useState(''); // champ obligatoire
-  const [city, setCity] = useState(''); // champ obligatoire
-  const [phonePrimary, setPhonePrimary] = useState(''); // champ obligatoire
-  const [phoneSecondary, setPhoneSecondary] = useState(''); // optionnel
+  const [companyType, setCompanyType] = useState('SARL');
+  const [country, setCountry] = useState('Togo');
+  const [city, setCity] = useState('');
+  const [phonePrimary, setPhonePrimary] = useState('');
+  const [phoneSecondary, setPhoneSecondary] = useState('');
   const [adminName, setAdminName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [adminPasswordConfirm, setAdminPasswordConfirm] = useState('');
-  const [plan, setPlan] = useState('basic');
+  
+  // États pour les plans dynamiques
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [planId, setPlanId] = useState(''); 
+  const [plansLoading, setPlansLoading] = useState(true);
   const [loading, setLoading] = useState(false);
+
+  // 🔹 Charger les plans au montage du composant
+  useEffect(() => {
+    const fetchPlans = async () => {
+      try {
+        const data = await plansService.getPlans();
+        setPlans(data);
+        if (data.length > 0) {
+          setPlanId(data[0].id); // Sélectionne le premier plan par défaut
+        }
+      } catch (error: any) {
+        console.error("Erreur chargement plans:", error);
+        toast({
+          variant: "destructive",
+          title: "Erreur",
+          description: "Impossible de charger les plans d'abonnement.",
+        });
+      } finally {
+        setPlansLoading(false);
+      }
+    };
+    fetchPlans();
+  }, [toast]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // 1. Validation mot de passe
     if (adminPassword !== adminPasswordConfirm) {
-      alert('Les mots de passe ne correspondent pas.');
+      toast({
+        variant: "destructive",
+        title: "Erreur",
+        description: "Les mots de passe ne correspondent pas.",
+      });
       return;
     }
 
@@ -40,7 +75,7 @@ export default function AddCompany() {
         city: city.trim(),
         phonePrimary: phonePrimary.trim(),
         phoneSecondary: phoneSecondary.trim() || undefined,
-        plan,
+        planId, // Utilise l'ID réel de la DB
         adminName: adminName.trim(),
         adminEmail: adminEmail.toLowerCase().trim(),
         adminPassword,
@@ -48,12 +83,13 @@ export default function AddCompany() {
 
       await companiesService.createCompany(payload);
 
-      alert('✅ Entreprise et administrateur créés avec succès !');
+      toast({
+        title: "Succès",
+        description: "Entreprise et administrateur créés avec succès !",
+      });
 
-      // Reset du formulaire
+      // Reset
       setCompanyName('');
-      setCompanyType('Entreprise');
-      setCountry('');
       setCity('');
       setPhonePrimary('');
       setPhoneSecondary('');
@@ -61,11 +97,15 @@ export default function AddCompany() {
       setAdminEmail('');
       setAdminPassword('');
       setAdminPasswordConfirm('');
-      setPlan('basic');
+      if (plans.length > 0) setPlanId(plans[0].id);
 
     } catch (error: any) {
       console.error(error);
-      alert(error.message || "Une erreur est survenue lors de la création.");
+      toast({
+        variant: "destructive",
+        title: "Erreur de création",
+        description: error.response?.data?.message || "Une erreur est survenue.",
+      });
     } finally {
       setLoading(false);
     }
@@ -79,15 +119,15 @@ export default function AddCompany() {
       />
 
       <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Section Organisation */}
         <Card className="shadow-md border-t-4 border-t-primary">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2 text-lg">
               <Building className="w-5 h-5 text-primary" />
               Informations sur l'organisation
             </CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Nom de l'entreprise */}
             <div className="space-y-2">
               <label className="text-sm font-semibold">Nom de l'entreprise *</label>
               <div className="relative">
@@ -98,11 +138,11 @@ export default function AddCompany() {
                   onChange={(e) => setCompanyName(e.target.value)}
                   placeholder="Ex: Ivoire Tech"
                   required
+                  disabled={loading}
                 />
               </div>
             </div>
 
-            {/* Type d'entreprise */}
             <div className="space-y-2">
               <label className="text-sm font-semibold">Type d'entreprise *</label>
               <Input
@@ -110,133 +150,174 @@ export default function AddCompany() {
                 onChange={(e) => setCompanyType(e.target.value)}
                 placeholder="Ex: SARL, SA, Startup"
                 required
+                disabled={loading}
               />
             </div>
 
-            {/* Pays */}
             <div className="space-y-2">
-              <label className="text-sm font-semibold">Pays *</label>
+              <label className="text-sm font-semibold text-primary/80 flex items-center gap-1">
+                <Globe className="w-3 h-3" /> Pays *
+              </label>
               <Input
                 value={country}
                 onChange={(e) => setCountry(e.target.value)}
-                placeholder="Ex: Côte d'Ivoire"
+                placeholder="Ex: Togo"
                 required
+                disabled={loading}
               />
             </div>
 
-            {/* Ville */}
             <div className="space-y-2">
-              <label className="text-sm font-semibold">Ville *</label>
+              <label className="text-sm font-semibold flex items-center gap-1">
+                <MapPin className="w-3 h-3" /> Ville *
+              </label>
               <Input
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                placeholder="Ex: Abidjan"
+                placeholder="Ex: Lomé"
                 required
+                disabled={loading}
               />
             </div>
 
-            {/* Téléphone principal */}
             <div className="space-y-2">
               <label className="text-sm font-semibold">Téléphone principal *</label>
-              <Input
-                value={phonePrimary}
-                onChange={(e) => setPhonePrimary(e.target.value)}
-                placeholder="+225 07..."
-                required
-              />
+              <div className="relative">
+                <Phone className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
+                <Input
+                  className="pl-9"
+                  value={phonePrimary}
+                  onChange={(e) => setPhonePrimary(e.target.value)}
+                  placeholder="+228 90..."
+                  required
+                  disabled={loading}
+                />
+              </div>
             </div>
 
-            {/* Téléphone secondaire */}
             <div className="space-y-2">
               <label className="text-sm font-semibold">Téléphone secondaire</label>
               <Input
                 value={phoneSecondary}
                 onChange={(e) => setPhoneSecondary(e.target.value)}
-                placeholder="+225 01..."
+                placeholder="+228 22..."
+                disabled={loading}
               />
             </div>
 
-            {/* Plan */}
             <div className="space-y-2 md:col-span-2">
-              <label className="text-sm font-semibold">Plan d'abonnement</label>
-              <select
-                value={plan}
-                onChange={(e) => setPlan(e.target.value)}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              >
-                <option value="basic">Plan Basic (Essai gratuit)</option>
-                <option value="pro">Plan Professionnel</option>
-                <option value="enterprise">Plan Entreprise</option>
-              </select>
+              <label className="text-sm font-semibold text-primary">Plan d'abonnement *</label>
+              {plansLoading ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground italic">
+                  <Loader2 className="w-4 h-4 animate-spin" /> Chargement des plans...
+                </div>
+              ) : (
+                <select
+                  value={planId}
+                  onChange={(e) => setPlanId(e.target.value)}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-primary"
+                  required
+                >
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} — {p.monthlyPrice.toLocaleString()} XOF / mois
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </CardContent>
         </Card>
 
-        {/* Admin */}
+        {/* Section Admin */}
         <Card className="shadow-md">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2 text-lg">
               <User className="w-5 h-5 text-primary" />
               Compte Administrateur Principal
             </CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="text-sm font-semibold">Nom complet *</label>
-              <Input
-                className="pl-9"
-                value={adminName}
-                onChange={(e) => setAdminName(e.target.value)}
-                placeholder="Jean Dupont"
-                required
-              />
+              <label className="text-sm font-semibold">Nom complet de l'admin *</label>
+              <div className="relative">
+                <User className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
+                <Input
+                  className="pl-9"
+                  value={adminName}
+                  onChange={(e) => setAdminName(e.target.value)}
+                  placeholder="Koffi Mensah"
+                  required
+                  disabled={loading}
+                />
+              </div>
             </div>
 
             <div className="space-y-2">
               <label className="text-sm font-semibold">Email professionnel *</label>
-              <Input
-                className="pl-9"
-                type="email"
-                value={adminEmail}
-                onChange={(e) => setAdminEmail(e.target.value)}
-                placeholder="admin@entreprise.com"
-                required
-              />
+              <div className="relative">
+                <Mail className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
+                <Input
+                  className="pl-9"
+                  type="email"
+                  value={adminEmail}
+                  onChange={(e) => setAdminEmail(e.target.value)}
+                  placeholder="admin@entreprise.com"
+                  required
+                  disabled={loading}
+                />
+              </div>
             </div>
 
             <div className="space-y-2">
               <label className="text-sm font-semibold">Mot de passe *</label>
-              <Input
-                className="pl-9"
-                type="password"
-                value={adminPassword}
-                onChange={(e) => setAdminPassword(e.target.value)}
-                placeholder="********"
-                required
-              />
+              <div className="relative">
+                <Lock className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
+                <Input
+                  className="pl-9"
+                  type="password"
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  placeholder="********"
+                  required
+                  minLength={6}
+                  disabled={loading}
+                />
+              </div>
             </div>
 
             <div className="space-y-2">
               <label className="text-sm font-semibold">Confirmation *</label>
-              <Input
-                className="pl-9"
-                type="password"
-                value={adminPasswordConfirm}
-                onChange={(e) => setAdminPasswordConfirm(e.target.value)}
-                placeholder="********"
-                required
-              />
+              <div className="relative">
+                <Lock className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
+                <Input
+                  className="pl-9"
+                  type="password"
+                  value={adminPasswordConfirm}
+                  onChange={(e) => setAdminPasswordConfirm(e.target.value)}
+                  placeholder="********"
+                  required
+                  disabled={loading}
+                />
+              </div>
             </div>
           </CardContent>
-          <CardContent className="flex justify-end bg-muted/30 py-4">
+          
+          <CardContent className="flex justify-end bg-muted/20 py-6 border-t">
             <Button 
               type="submit" 
-              className="gap-2 min-w-[200px]" 
-              disabled={loading}
+              size="lg"
+              className="gap-2 min-w-[220px]" 
+              disabled={loading || plansLoading}
             >
-              {loading ? "Traitement..." : (
+              {loading ? (
                 <>
-                  <CheckCircle2 className="w-4 h-4" />
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Création en cours...
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="w-5 h-5" />
                   Finaliser la création
                 </>
               )}
