@@ -1,33 +1,22 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PageHeader } from '@/components/layout/PageHeader';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from "@/components/ui/checkbox";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { 
-  Upload as UploadIcon, 
-  X, 
-  Lock, 
-  Globe, 
-  FilePlus,
-  AlertCircle,
-  Loader2,
-  RefreshCw,
-  FileText,
-  FileSpreadsheet,
-  FileCode
+  Upload as UploadIcon, X, Lock, Globe, FilePlus, 
+  Loader2, FileText, FileSpreadsheet, FileCode, CheckCircle2, AlertCircle
 } from 'lucide-react';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from "sonner"; 
 import { documentService } from '@/services/document.service';
 import { CategoryService } from '@/services/category.service';
 import { cn } from '@/lib/utils';
 import { authService } from '@/services/authService';
 
-// --- MINIATURE DE FICHIER ---
+// --- APERÇU DES FICHIERS ---
 const FilePreviewItem = ({ file, isDuplicate }: { file: File, isDuplicate: boolean }) => {
   const [preview, setPreview] = useState<string | null>(null);
 
@@ -42,27 +31,23 @@ const FilePreviewItem = ({ file, isDuplicate }: { file: File, isDuplicate: boole
   const renderIcon = () => {
     if (preview) return <img src={preview} alt="preview" className="w-full h-full object-cover" />;
     const ext = file.name.split('.').pop()?.toLowerCase();
-    if (['xlsx', 'xls', 'csv'].includes(ext!)) return <FileSpreadsheet className="w-6 h-6 text-emerald-600" />;
-    if (['pdf'].includes(ext!)) return <FileText className="w-6 h-6 text-rose-600" />;
-    return <FileCode className="w-6 h-6 text-slate-500" />;
+    if (['xlsx', 'xls', 'csv'].includes(ext!)) return <FileSpreadsheet className="w-5 h-5 text-emerald-500" />;
+    if (['pdf'].includes(ext!)) return <FileText className="w-5 h-5 text-rose-500" />;
+    return <FileCode className="w-5 h-5 text-slate-400" />;
   };
 
   return (
     <div className={cn(
-      "w-12 h-12 rounded-lg flex items-center justify-center border bg-muted shrink-0 overflow-hidden shadow-sm", 
-      isDuplicate && "border-destructive/50 bg-destructive/5"
+      "w-11 h-11 rounded-xl flex items-center justify-center border bg-slate-50 shrink-0 overflow-hidden transition-colors", 
+      isDuplicate ? "border-amber-200 bg-amber-50" : "border-slate-100"
     )}>
       {renderIcon()}
     </div>
   );
 };
 
-interface Category { id: string; name: string; }
-
 export default function Upload() {
   const navigate = useNavigate();
-  const { toast } = useToast();
-
   const roleName = authService.getRoleName()?.toUpperCase() || "";
   const canChangeVisibility = ["ADMIN", "SUPER_ADMIN", "MANAGER"].includes(roleName);
 
@@ -70,11 +55,8 @@ export default function Upload() {
   const [files, setFiles] = useState<File[]>([]);
   const [tags, setTags] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  const [categories, setCategories] = useState<Category[]>([]);
-  
-  // ✅ PAR DÉFAUT SUR MODE PRIVÉ
+  const [categories, setCategories] = useState<any[]>([]);
   const [isPrivate, setIsPrivate] = useState(true); 
-  
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [duplicates, setDuplicates] = useState<string[]>([]);
@@ -86,15 +68,19 @@ export default function Upload() {
         const data = await CategoryService.getAll();
         setCategories(Array.isArray(data) ? data : []);
       } catch (err: any) {
-        toast({ title: 'Erreur', description: err.message, variant: 'destructive' });
+        toast.error("Erreur de chargement des catégories");
       }
     };
     fetchCategories();
-  }, [toast]);
+  }, []);
 
   const handleUpload = async (replace = false) => {
+    if (files.length === 0) {
+      toast.error("Veuillez choisir un fichier");
+      return;
+    }
     if (!categoryId) {
-      toast({ title: 'Catégorie manquante', description: 'Veuillez choisir une catégorie.', variant: 'destructive' });
+      toast.error("Sélectionnez une catégorie");
       return;
     }
     
@@ -107,13 +93,20 @@ export default function Upload() {
         visibility: canChangeVisibility && isPrivate ? 'private' : 'public',
         replace
       });
-      toast({ title: 'Importation réussie', description: `${files.length} fichier(s) ajouté(s).` });
+      toast.success(`${files.length} document(s) importé(s)`);
       navigate('/documents');
     } catch (error: any) {
       if (error.response?.status === 409) {
         setDuplicates(error.response.data.duplicates || []);
+        toast.warning("Doublons détectés", {
+          description: "Certains fichiers existent déjà.",
+          action: {
+            label: "Remplacer tout",
+            onClick: () => handleUpload(true)
+          },
+        });
       } else {
-        toast({ title: 'Erreur', description: error.message, variant: 'destructive' });
+        toast.error(error.message || "Erreur lors de l'envoi");
       }
     } finally {
       setIsUploading(false);
@@ -121,30 +114,23 @@ export default function Upload() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto p-6 space-y-8 animate-in fade-in duration-500">
-      <PageHeader title="Nouveau document" description="Sécurisez vos fichiers dans le coffre-fort numérique." />
+    <div className="max-w-6xl mx-auto p-8 space-y-10 animate-in fade-in duration-500">
+      {/* HEADER ADOUCI */}
+      <div className="flex flex-col gap-1">
+        <h1 className="text-3xl font-black tracking-tighter text-slate-900 uppercase">Nouveau document</h1>
+        <p className="text-slate-500 text-sm font-medium">Archivez vos fichiers dans le coffre-fort numérique.</p>
+      </div>
 
-      {duplicates.length > 0 && (
-        <Alert variant="destructive" className="bg-destructive/5 border-destructive/20 shadow-sm">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle className="font-bold">Attention : Doublons détectés</AlertTitle>
-          <AlertDescription className="mt-3 flex items-center gap-3">
-            <span className="text-sm">Certains fichiers existent déjà. Remplacer ?</span>
-            <Button size="sm" variant="destructive" className="h-8" onClick={() => handleUpload(true)}>
-              <RefreshCw className="w-3.5 h-3.5 mr-2" /> Oui, remplacer
-            </Button>
-            <Button size="sm" variant="outline" className="h-8" onClick={() => setDuplicates([])}>Annuler</Button>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      <div className="grid gap-8 lg:grid-cols-3">
-        <div className="lg:col-span-2 space-y-6">
-          {/* ZONE DE DROP AMÉLIORÉE */}
-          <Card 
+      <div className="grid gap-10 lg:grid-cols-5">
+        <div className="lg:col-span-3 space-y-8">
+          
+          {/* ZONE DE DROP STYLE MODERNE */}
+          <div 
             className={cn(
-              "border-2 border-dashed transition-all relative overflow-hidden",
-              isDragging ? "border-blue-500 bg-blue-50/50 scale-[1.01] shadow-lg" : "border-slate-200 hover:border-slate-300 bg-slate-50/30"
+              "group relative border-2 border-dashed rounded-[2.5rem] transition-all duration-300 flex flex-col items-center justify-center p-16",
+              isDragging 
+                ? "border-slate-800 bg-slate-50/50 scale-[1.01]" 
+                : "border-slate-200 bg-white hover:border-slate-400 hover:shadow-xl hover:shadow-slate-100"
             )}
             onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
             onDragLeave={() => setIsDragging(false)}
@@ -154,107 +140,154 @@ export default function Upload() {
               if (e.dataTransfer.files) setFiles(prev => [...prev, ...Array.from(e.dataTransfer.files)]);
             }}
           >
-            <label htmlFor="file-upload" className="flex flex-col items-center justify-center p-14 text-center cursor-pointer">
-              <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center shadow-sm border border-slate-100 mb-4">
-                <FilePlus className="w-8 h-8 text-blue-600" />
+            <input 
+              type="file" multiple id="file-upload" className="hidden" 
+              onChange={(e) => e.target.files && setFiles(prev => [...prev, ...Array.from(e.target.files!)])} 
+            />
+            <label htmlFor="file-upload" className="flex flex-col items-center cursor-pointer text-center">
+              <div className="w-16 h-16 bg-slate-900 text-white rounded-[1.25rem] flex items-center justify-center shadow-2xl shadow-slate-300 mb-6 group-hover:scale-110 transition-transform duration-300">
+                <FilePlus className="w-7 h-7" />
               </div>
-              <h3 className="text-lg font-bold text-slate-700">Déposez vos documents ici</h3>
-              <p className="text-sm text-slate-500 mt-1">Ou cliquez pour parcourir vos fichiers</p>
-              <input type="file" multiple onChange={(e) => e.target.files && setFiles(prev => [...prev, ...Array.from(e.target.files!)])} className="hidden" id="file-upload" />
+              <h3 className="text-lg font-bold text-slate-800">Glissez-déposez ici</h3>
+              <p className="text-sm text-slate-400 mt-1 font-medium">ou cliquez pour parcourir vos dossiers</p>
             </label>
-          </Card>
+          </div>
 
           {/* LISTE DES FICHIERS */}
           {files.length > 0 && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold uppercase text-slate-400 tracking-widest">Fichiers à uploader ({files.length})</h4>
-                <Button variant="ghost" size="sm" className="h-8 text-xs text-rose-600 hover:bg-rose-50" onClick={() => setFiles([])}>Tout retirer</Button>
+            <div className="space-y-4 animate-in slide-in-from-bottom-2 duration-300">
+              <div className="flex items-center justify-between px-2">
+                <h4 className="text-[11px] font-black uppercase text-slate-400 tracking-[0.2em]">Sélection ({files.length})</h4>
+                <button 
+                  onClick={() => { setFiles([]); setDuplicates([]); }} 
+                  className="text-[11px] font-bold text-slate-400 hover:text-rose-500 transition-colors uppercase tracking-widest"
+                >
+                  Tout effacer
+                </button>
               </div>
-              <div className="grid gap-2 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
-                {files.map((file, index) => (
-                  <div key={index} className={cn(
-                    "flex items-center justify-between p-3 rounded-xl border bg-white shadow-sm transition-all",
-                    duplicates.includes(file.name) ? "border-rose-200 bg-rose-50/30" : "hover:border-blue-200"
-                  )}>
-                    <div className="flex items-center gap-4">
-                      <FilePreviewItem file={file} isDuplicate={duplicates.includes(file.name)} />
-                      <div className="overflow-hidden">
-                        <p className={cn("text-sm font-semibold truncate max-w-[250px]", duplicates.includes(file.name) && "text-rose-700")}>{file.name}</p>
-                        <p className="text-[11px] text-slate-400">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+              
+              <div className="grid gap-3">
+                {files.map((file, index) => {
+                  const isDuplicate = duplicates.includes(file.name);
+                  return (
+                    <div key={index} className={cn(
+                      "group flex items-center justify-between p-4 rounded-3xl border bg-white transition-all hover:shadow-md",
+                      isDuplicate ? "border-amber-200 bg-amber-50/20" : "border-slate-100"
+                    )}>
+                      <div className="flex items-center gap-4">
+                        <FilePreviewItem file={file} isDuplicate={isDuplicate} />
+                        <div className="flex flex-col">
+                          <span className={cn("text-sm font-bold truncate max-w-[250px]", isDuplicate ? "text-amber-700" : "text-slate-700")}>
+                            {file.name}
+                          </span>
+                          <span className="text-[11px] text-slate-400 font-medium uppercase tracking-tighter">
+                            {(file.size / (1024 * 1024)).toFixed(2)} MB
+                          </span>
+                        </div>
+                        {isDuplicate && (
+                          <div className="flex items-center gap-1.5 ml-2 px-2 py-1 rounded-full bg-amber-100 text-amber-700">
+                            <AlertCircle className="w-3 h-3" />
+                            <span className="text-[9px] font-black uppercase">Existant</span>
+                          </div>
+                        )}
                       </div>
+                      <Button 
+                        variant="ghost" size="icon" 
+                        className="rounded-full text-slate-300 hover:text-rose-500 hover:bg-rose-50 transition-all"
+                        onClick={() => setFiles(files.filter((_, i) => i !== index))}
+                      >
+                        <X className="w-4 h-4" />
+                      </Button>
                     </div>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-rose-600" onClick={() => setFiles(files.filter((_, i) => i !== index))}>
-                      <X className="w-4 h-4" />
-                    </Button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
         </div>
 
-        {/* SIDEBAR PARAMÈTRES */}
-        <div className="space-y-6">
-          <Card className="sticky top-6 border-slate-200 shadow-xl shadow-slate-200/50">
-            <CardHeader><CardTitle className="text-lg font-bold">Détails de l'importation</CardTitle></CardHeader>
-            <CardContent className="space-y-6">
-              <div className="space-y-2">
-                <Label className="text-xs font-bold text-slate-500 uppercase">Catégorie de destination</Label>
+        {/* PANNEAU DE CONFIGURATION LATÉRAL */}
+        <div className="lg:col-span-2">
+          <Card className="border-none shadow-2xl shadow-slate-200/50 rounded-[2.5rem] bg-slate-50/50 overflow-hidden sticky top-8">
+            <CardHeader className="bg-white border-b border-slate-100 p-7">
+              <CardTitle className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Paramètres d'envoi</CardTitle>
+            </CardHeader>
+            <CardContent className="p-7 space-y-7">
+              
+              <div className="space-y-2.5">
+                <Label className="text-[11px] font-black text-slate-500 uppercase ml-1">Destination</Label>
                 <Select value={categoryId} onValueChange={setCategoryId}>
-                  <SelectTrigger className="h-11 shadow-sm"><SelectValue placeholder="Choisir une catégorie" /></SelectTrigger>
-                  <SelectContent>
-                    {categories.map(cat => <SelectItem key={cat.id} value={cat.id}>{cat.name}</SelectItem>)}
+                  <SelectTrigger className="bg-white border-slate-200 rounded-2xl h-12 focus:ring-slate-200 shadow-sm font-medium">
+                    <SelectValue placeholder="Choisir une catégorie..." />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-2xl border-slate-100 shadow-2xl">
+                    {categories.map(cat => (
+                      <SelectItem key={cat.id} value={cat.id} className="py-3 focus:bg-slate-50">
+                        <div className="flex items-center gap-3">
+                          <div className={cn("w-2.5 h-2.5 rounded-full ring-2 ring-white shadow-sm", cat.color || "bg-slate-400")} />
+                          <span className="font-bold text-slate-700">{cat.name}</span>
+                        </div>
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
 
-              <div className="space-y-2">
-                <Label className="text-xs font-bold text-slate-500 uppercase">Tags associés</Label>
-                <Input placeholder="facture, 2024, urgent..." className="h-11 shadow-sm" value={tags} onChange={(e) => setTags(e.target.value)} />
+              <div className="space-y-2.5">
+                <Label className="text-[11px] font-black text-slate-500 uppercase ml-1">Étiquettes (Tags)</Label>
+                <Input 
+                  placeholder="Facture, RH, 2026..." 
+                  className="bg-white border-slate-200 rounded-2xl h-12 focus:ring-slate-200 shadow-sm font-medium"
+                  value={tags} 
+                  onChange={(e) => setTags(e.target.value)} 
+                />
               </div>
 
-              {/* UX FRIENDLY CHECKBOX BLOCK */}
               {canChangeVisibility ? (
                 <div 
                   className={cn(
-                    "relative flex items-start space-x-3 p-4 rounded-xl border-2 transition-all cursor-pointer",
-                    isPrivate ? "border-blue-600 bg-blue-50/50" : "border-slate-100 bg-slate-50/30"
+                    "p-5 rounded-3xl border-2 transition-all cursor-pointer flex gap-4",
+                    isPrivate ? "border-slate-800 bg-white shadow-xl shadow-slate-200" : "border-slate-200 bg-slate-100/40"
                   )}
                   onClick={() => setIsPrivate(!isPrivate)}
                 >
-                  <Checkbox 
-                    id="private-mode" 
-                    checked={isPrivate} 
-                    onCheckedChange={(val) => setIsPrivate(val as boolean)}
-                    className="mt-1 data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
-                  />
-                  <div className="grid gap-1.5 leading-none">
-                    <label htmlFor="private-mode" className="text-sm font-bold flex items-center gap-2 cursor-pointer text-slate-700">
-                      {isPrivate ? <Lock className="w-3.5 h-3.5 text-blue-600" /> : <Globe className="w-3.5 h-3.5 text-slate-400" />}
-                      Mode de visibilité privé
-                    </label>
-                    <p className="text-[11px] text-slate-500 leading-normal">
-                      {isPrivate 
-                        ? "Seuls vous-même pouriez voir ce fichier." 
-                        : "Autorisés du département pourront consulter ce fichier."}
+                  <div className={cn(
+                    "w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 transition-all shadow-sm",
+                    isPrivate ? "bg-slate-900 text-white" : "bg-slate-200 text-slate-500"
+                  )}>
+                    {isPrivate ? <Lock className="w-5 h-5" /> : <Globe className="w-5 h-5" />}
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-xs font-black tracking-tight uppercase text-slate-800">Mode Privé</p>
+                    <p className="text-[10px] text-slate-500 font-medium leading-tight mt-1 uppercase">
+                      {isPrivate ? "Confidentiel" : "Public (Département)"}
                     </p>
                   </div>
+                  <Checkbox 
+                    checked={isPrivate} 
+                    className="mt-1 border-slate-300 data-[state=checked]:bg-slate-900 data-[state=checked]:border-slate-900 rounded-lg w-5 h-5"
+                  />
                 </div>
               ) : (
-                <div className="p-4 rounded-xl border border-slate-100 bg-slate-50 flex items-center gap-3">
-                  <Globe className="w-5 h-5 text-slate-400" />
-                  <p className="text-[11px] text-slate-500">Votre rôle limite la publication au mode <b>Public</b>.</p>
+                <div className="p-4 rounded-2xl border border-slate-200 bg-slate-100/50 flex items-center gap-3">
+                  <Globe className="w-4 h-4 text-slate-400" />
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Publication publique</span>
                 </div>
               )}
 
               <Button 
                 onClick={() => handleUpload(false)} 
                 disabled={files.length === 0 || isUploading} 
-                className="w-full h-12 text-md font-bold bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-200"
+                className="w-full h-16 rounded-[1.5rem] bg-slate-900 hover:bg-slate-800 text-white font-black tracking-widest text-xs transition-all disabled:opacity-30 shadow-2xl shadow-slate-300 active:scale-[0.98]"
               >
-                {isUploading ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <UploadIcon className="w-5 h-5 mr-2" />}
-                {isUploading ? "Importation..." : "Lancer l'importation"}
+                {isUploading ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-5 h-5" />
+                    ENREGISTRER
+                  </div>
+                )}
               </Button>
             </CardContent>
           </Card>

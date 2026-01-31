@@ -456,9 +456,13 @@ export default function Documents() {
           <p className="text-slate-500 text-sm">Gérez et organisez vos fichiers en toute sécurité</p>
         </div>
         {isAdmin && (
-          <Button onClick={() => navigate('/upload')} className="bg-blue-600 hover:bg-blue-700 shadow-sm">
-            <Upload className="w-4 h-4 mr-2" /> Uploader
-          </Button>
+<Button 
+  onClick={() => navigate('/upload')} 
+  className="bg-slate-900 hover:bg-black text-white shadow-md rounded-xl transition-all duration-200"
+>
+  <Upload className="w-4 h-4 mr-2" /> 
+  Uploader
+</Button>
         )}
       </div>
 

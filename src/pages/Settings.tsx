@@ -101,7 +101,7 @@ export default function Settings() {
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-muted/30">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <Loader2 className="w-8 h-8 animate-spin text-slate-900" />
       </div>
     );
   }
@@ -118,7 +118,7 @@ export default function Settings() {
           title="Paramètres"
           description="Gestion de l'organisation et de l'abonnement"
         />
-        <Button onClick={handleSave} disabled={saving} className="gap-2 h-11 px-8">
+        <Button onClick={handleSave} disabled={saving} className="gap-2 h-11 px-8 bg-slate-900 hover:bg-black text-white rounded-xl">
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
           Enregistrer
         </Button>
@@ -131,13 +131,13 @@ export default function Settings() {
         <div className="lg:col-span-8 space-y-6">
 
           {/* Organisation */}
-          <Card className="p-6 border-muted shadow-sm rounded-xl bg-card">
+          <Card className="p-6 border-muted shadow-sm rounded-2xl bg-card">
             <div className="flex items-center gap-3 mb-6 pb-4 border-b border-muted">
-              <div className="p-2 bg-muted text-primary rounded-md">
+              <div className="p-2 bg-slate-100 text-slate-900 rounded-xl">
                 <Building2 size={18} />
               </div>
               <div>
-                <h3 className="font-bold text-sm uppercase tracking-tight">
+                <h3 className="font-bold text-sm uppercase tracking-tight text-slate-900">
                   Organisation
                 </h3>
                 <p className="text-xs text-muted-foreground">
@@ -148,36 +148,36 @@ export default function Settings() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground uppercase">
+                <label className="text-xs font-black text-slate-400 uppercase tracking-widest">
                   Nom
                 </label>
                 <Input
                   value={formData.name}
                   onChange={e => setFormData({ ...formData, name: e.target.value })}
-                  className="h-10"
+                  className="h-11 bg-slate-50 border-none rounded-xl focus-visible:ring-slate-900"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground uppercase">
+                <label className="text-xs font-black text-slate-400 uppercase tracking-widest">
                   Type
                 </label>
                 <Input
                   value={formData.companyType}
                   onChange={e => setFormData({ ...formData, companyType: e.target.value })}
-                  className="h-10"
+                  className="h-11 bg-slate-50 border-none rounded-xl focus-visible:ring-slate-900"
                 />
               </div>
             </div>
           </Card>
 
           {/* Coordonnées */}
-          <Card className="p-6 border-muted shadow-sm rounded-xl bg-card">
+          <Card className="p-6 border-muted shadow-sm rounded-2xl bg-card">
             <div className="flex items-center gap-3 mb-6 pb-4 border-b border-muted">
-              <div className="p-2 bg-muted text-primary rounded-md">
+              <div className="p-2 bg-slate-100 text-slate-900 rounded-xl">
                 <MapPin size={18} />
               </div>
-              <h3 className="font-bold text-sm uppercase tracking-tight">
+              <h3 className="font-bold text-sm uppercase tracking-tight text-slate-900">
                 Coordonnées
               </h3>
             </div>
@@ -188,31 +188,31 @@ export default function Settings() {
                   placeholder="Pays"
                   value={formData.country}
                   onChange={e => setFormData({ ...formData, country: e.target.value })}
-                  className="h-10"
+                  className="h-11 bg-slate-50 border-none rounded-xl focus-visible:ring-slate-900"
                 />
                 <Input
                   placeholder="Ville"
                   value={formData.city}
                   onChange={e => setFormData({ ...formData, city: e.target.value })}
-                  className="h-10"
+                  className="h-11 bg-slate-50 border-none rounded-xl focus-visible:ring-slate-900"
                 />
               </div>
 
               <div className="space-y-4">
                 <div className="relative">
-                  <Phone className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
+                  <Phone className="absolute left-3 top-3.5 w-4 h-4 text-slate-400" />
                   <Input
                     placeholder="Téléphone principal"
                     value={formData.phonePrimary}
                     onChange={e => setFormData({ ...formData, phonePrimary: e.target.value })}
-                    className="h-10 pl-10"
+                    className="h-11 pl-10 bg-slate-50 border-none rounded-xl focus-visible:ring-slate-900"
                   />
                 </div>
                 <Input
                   placeholder="Téléphone secondaire"
                   value={formData.phoneSecondary}
                   onChange={e => setFormData({ ...formData, phoneSecondary: e.target.value })}
-                  className="h-10"
+                  className="h-11 bg-slate-50 border-none rounded-xl focus-visible:ring-slate-900"
                 />
               </div>
             </div>
@@ -223,22 +223,22 @@ export default function Settings() {
         <div className="lg:col-span-4 space-y-6">
 
           {/* Plan */}
-          <Card className="p-6 border-muted shadow-sm rounded-xl bg-card">
+          <Card className="p-6 border-muted shadow-sm rounded-2xl bg-card">
             <div className="flex justify-between mb-4">
-              <div className="p-2 bg-muted text-primary rounded-md">
+              <div className="p-2 bg-slate-900 text-white rounded-xl">
                 <ShieldCheck size={18} />
               </div>
-              <Badge variant="secondary" className="text-[10px] font-bold">
+              <Badge className="text-[10px] font-bold bg-slate-100 text-slate-900 hover:bg-slate-100 border-none">
                 PLAN ACTIF
               </Badge>
             </div>
 
-            <p className="text-xs text-muted-foreground uppercase">Offre</p>
-            <h4 className="text-2xl font-bold mb-6">{company?.plan.name}</h4>
+            <p className="text-xs text-slate-400 font-black uppercase tracking-widest">Offre actuelle</p>
+            <h4 className="text-2xl font-black mb-6 text-slate-900">{company?.plan.name}</h4>
 
             <Button
               variant="outline"
-              className="w-full justify-between text-xs font-bold"
+              className="w-full justify-between text-xs font-bold rounded-xl border-slate-200 hover:bg-slate-50 h-11"
               onClick={() => setShowPlans(true)}
             >
               Changer de plan
@@ -247,35 +247,37 @@ export default function Settings() {
           </Card>
 
           {/* Stockage */}
-          <Card className="p-6 border-muted shadow-sm rounded-xl bg-card">
-            <div className="flex items-center gap-2 mb-6">
-              <Database className="w-4 h-4 text-primary" />
-              <h3 className="font-bold text-sm">Stockage Cloud</h3>
+          <Card className="p-6 border-muted shadow-sm rounded-2xl bg-card">
+            <div className="flex items-center gap-2 mb-6 text-slate-900">
+              <Database className="w-4 h-4" />
+              <h3 className="font-bold text-sm uppercase tracking-tight">Stockage Cloud</h3>
             </div>
 
             <div className="space-y-4">
               <div className="flex justify-between items-end">
-                <span className="text-3xl font-light">{formatBytes(storageUsed)}</span>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-3xl font-black text-slate-900">{formatBytes(storageUsed)}</span>
+                <span className="text-[10px] font-bold text-slate-400 uppercase">
                   sur {formatBytes(storageLimit)}
                 </span>
               </div>
 
-              <Progress value={storagePct} className="h-1.5 [&>div]:bg-primary" />
+              <Progress value={storagePct} className="h-2 bg-slate-100 [&>div]:bg-slate-900" />
 
-              <div className="flex justify-between text-[10px] uppercase text-muted-foreground">
-                <span>Utilisation</span>
-                <span>{storagePct.toFixed(1)}%</span>
+              <div className="flex justify-between text-[10px] font-black uppercase tracking-tighter text-slate-400">
+                <span>Taux d'occupation</span>
+                <span className="text-slate-900">{storagePct.toFixed(1)}%</span>
               </div>
             </div>
           </Card>
 
           {/* Paiement */}
-          <div className="p-4 rounded-xl border border-dashed border-muted bg-background flex gap-3">
-            <CreditCard className="w-5 h-5 text-muted-foreground mt-0.5" />
+          <div className="p-4 rounded-2xl border border-dashed border-slate-200 bg-white flex gap-3 items-center">
+            <div className="p-2 bg-slate-50 rounded-lg">
+              <CreditCard className="w-5 h-5 text-slate-900" />
+            </div>
             <div>
-              <p className="text-xs font-medium">Paiement</p>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs font-bold text-slate-900 uppercase tracking-tight">Paiement Sécurisé</p>
+              <p className="text-[10px] text-slate-400 font-medium">
                 Facturation mensuelle via Stripe
               </p>
             </div>
@@ -285,34 +287,39 @@ export default function Settings() {
 
       {/* MODAL PLANS */}
       <Dialog open={showPlans} onOpenChange={setShowPlans}>
-        <DialogContent className="max-w-md border-muted">
+        <DialogContent className="max-w-md border-none rounded-[2rem] p-8 shadow-2xl">
           <DialogHeader>
-            <DialogTitle>Choisir un abonnement</DialogTitle>
+            <DialogTitle className="text-xl font-black uppercase tracking-tighter text-slate-900">
+              Mise à niveau
+            </DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-3">
+          <div className="space-y-3 mt-4">
             {plans.map(p => (
               <div
                 key={p.id}
-                className={`p-4 rounded-xl border flex justify-between items-center ${
+                className={`p-4 rounded-2xl border-2 transition-all cursor-pointer flex justify-between items-center ${
                   company?.plan.id === p.id
-                    ? 'bg-muted border-primary'
-                    : 'border-muted hover:border-primary/40'
+                    ? 'bg-slate-50 border-slate-900 shadow-sm'
+                    : 'border-transparent bg-slate-50/50 hover:bg-slate-50 hover:border-slate-200'
                 }`}
               >
                 <div>
-                  <p className="font-medium">{p.name}</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="font-black text-sm uppercase text-slate-900 tracking-tight">{p.name}</p>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase">
                     {p.maxUsers} users • {formatBytes(p.storageLimit)}
                   </p>
                 </div>
-                <p className="font-bold">{p.monthlyPrice}€</p>
+                <p className="font-black text-slate-900">{p.monthlyPrice}€</p>
               </div>
             ))}
           </div>
 
-          <Button className="w-full mt-6 h-11" onClick={() => setShowPlans(false)}>
-            Fermer
+          <Button 
+            className="w-full mt-6 h-12 bg-slate-900 hover:bg-black text-white rounded-xl font-bold uppercase text-xs" 
+            onClick={() => setShowPlans(false)}
+          >
+            Fermer l'aperçu
           </Button>
         </DialogContent>
       </Dialog>

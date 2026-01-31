@@ -220,9 +220,13 @@ export default function Users() {
               />
             </div>
             {canManageUsers && (
-              <Button onClick={() => openModal()} className="gap-2 font-bold shadow-sm">
-                <UserPlus className="w-4 h-4" /> Nouveau
-              </Button>
+<Button 
+  onClick={() => openModal()} 
+  className="bg-slate-900 hover:bg-black text-white rounded-xl h-11 px-6 font-bold uppercase text-[11px] tracking-widest shadow-lg shadow-slate-200 transition-all active:scale-95 gap-2"
+>
+  <UserPlus className="w-4 h-4" /> 
+  Nouveau
+</Button>
             )}
           </div>
         </div>
