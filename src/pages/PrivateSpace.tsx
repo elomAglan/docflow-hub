@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
   Search, MoreVertical, Download, Trash2, FilePlus,
-  Loader2, X, Eye, Edit, Tag, RotateCcw, AlertCircle, FileText
+  Loader2, X, Eye, Edit, Tag, RotateCcw, AlertCircle, FileText, Type
 } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
@@ -17,9 +17,6 @@ import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 
@@ -66,7 +63,12 @@ const PrivateSpace: React.FC = () => {
     doc: null, url: null, content: null, loading: false, editMode: false
   });
 
-  const [editForm, setEditForm] = useState({ category: "", tags: [] as string[] });
+  // État du formulaire d'édition
+  const [editForm, setEditForm] = useState({ 
+    name: "", 
+    category: "", 
+    tags: [] as string[] 
+  });
 
   const [uploadState, setUploadState] = useState({
     files: [] as File[],
@@ -78,7 +80,7 @@ const PrivateSpace: React.FC = () => {
 
   const token = localStorage.getItem("token") || "";
 
-  /* ======================= LOGIQUE DATA (Inchangée) ======================= */
+  /* ======================= LOGIQUE DATA ======================= */
 
   const fetchDocs = useCallback(async () => {
     try {
@@ -112,14 +114,29 @@ const PrivateSpace: React.FC = () => {
     });
   }, [docs, filters]);
 
-  /* ======================= ACTIONS (Inchangées) ======================= */
+  /* ======================= ACTIONS ======================= */
 
-  const handleOpenPreview = async (doc: DocumentItem) => {
-    setPreview(prev => ({ ...prev, doc, loading: true, editMode: false, content: null }));
-    setEditForm({ category: doc.category || "", tags: doc.tags || [] });
+  const handleOpenPreview = async (doc: DocumentItem, forceEditMode = false) => {
+    const baseName = doc.originalName.replace(/\.[^/.]+$/, "");
+    
+    setPreview(prev => ({ 
+        ...prev, 
+        doc, 
+        loading: true, 
+        editMode: forceEditMode, 
+        content: null 
+    }));
+    
+    setEditForm({ 
+      name: baseName, 
+      category: doc.category || "", 
+      tags: doc.tags || [] 
+    });
+
     try {
       const blob = await personalDocumentsService.getFileBlob(doc.id, token);
       const ext = doc.originalName.split('.').pop()?.toLowerCase();
+      
       if (['doc', 'docx'].includes(ext || '')) {
         const { convertToHtml } = await import('mammoth');
         const arrayBuffer = await blob.arrayBuffer();
@@ -148,11 +165,20 @@ const PrivateSpace: React.FC = () => {
   const handleUpdateDoc = async () => {
     if (!preview.doc) return;
     try {
-      await personalDocumentsService.update(preview.doc.id, { category: editForm.category, tags: editForm.tags }, token);
-      toast.success("Mis à jour");
+      // 🔹 CORRECTION : Transformation du tableau tags[] en string pour TS et le Backend
+      await personalDocumentsService.update(preview.doc.id, { 
+        name: editForm.name, 
+        category: editForm.category, 
+        tags: editForm.tags.join(',') 
+      }, token);
+      
+      toast.success("Document mis à jour avec succès");
       fetchDocs();
       setPreview(p => ({ ...p, editMode: false }));
-    } catch { toast.error("Erreur"); }
+    } catch (err: any) { 
+        const msg = err.response?.data?.message;
+        toast.error(Array.isArray(msg) ? msg[0] : (msg || "Erreur de mise à jour"));
+    }
   };
 
   const handleDelete = async () => {
@@ -283,10 +309,22 @@ const PrivateSpace: React.FC = () => {
                   <td className="p-4 text-right pr-6">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button size="icon" variant="ghost"><MoreVertical className="w-4 h-4" /></Button></DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-48 shadow-xl">
-                        <DropdownMenuItem onClick={() => handleOpenPreview(doc)}><Eye className="w-4 h-4 mr-2" /> Aperçu</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => personalDocumentsService.download(doc.id, token, doc.originalName)}><Download className="w-4 h-4 mr-2" /> Télécharger</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => setDeleteModal({ open: true, id: doc.id, bulk: false })} className="text-red-600"><Trash2 className="w-4 h-4 mr-2" /> Supprimer</DropdownMenuItem>
+                      <DropdownMenuContent align="end" className="w-56 shadow-xl">
+                        <DropdownMenuItem onClick={() => handleOpenPreview(doc)}>
+                            <Eye className="w-4 h-4 mr-2" /> Aperçu
+                        </DropdownMenuItem>
+                        
+                        {/* 🔹 BOUTON MODIFIER AJOUTÉ ICI */}
+                        <DropdownMenuItem onClick={() => handleOpenPreview(doc, true)}>
+                            <Edit className="w-4 h-4 mr-2" /> Renommer / Modifier
+                        </DropdownMenuItem>
+
+                        <DropdownMenuItem onClick={() => personalDocumentsService.download(doc.id, token, doc.originalName)}>
+                            <Download className="w-4 h-4 mr-2" /> Télécharger
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setDeleteModal({ open: true, id: doc.id, bulk: false })} className="text-red-600">
+                            <Trash2 className="w-4 h-4 mr-2" /> Supprimer
+                        </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </td>
@@ -297,18 +335,21 @@ const PrivateSpace: React.FC = () => {
         </div>
       </div>
 
-      {/* PREVIEW MODAL - LARGE */}
+      {/* PREVIEW MODAL AVEC ÉDITION */}
       {preview.doc && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95">
-            <div className="flex justify-between items-center px-6 py-4 border-b">
+            <div className="flex justify-between items-center px-6 py-4 border-b bg-white">
               <div className="flex items-center gap-4">
-                <img src={getFileIcon(preview.doc.originalName)} className="w-6 h-6" />
-                <h3 className="font-bold text-slate-900 truncate max-w-md">{preview.doc.originalName}</h3>
+                <img src={getFileIcon(preview.doc.originalName)} className="w-8 h-8 object-contain" />
+                <div>
+                  <h3 className="font-bold text-slate-900 truncate max-w-md">{preview.doc.originalName}</h3>
+                  <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">{preview.doc.category}</p>
+                </div>
               </div>
               <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" onClick={() => setPreview(p => ({...p, editMode: !p.editMode}))}>
-                  {preview.editMode ? "Fermer l'édition" : "Détails / Modifier"}
+                <Button variant={preview.editMode ? "secondary" : "default"} size="sm" onClick={() => setPreview(p => ({...p, editMode: !p.editMode}))}>
+                  {preview.editMode ? "Quitter l'édition" : "Détails / Modifier"}
                 </Button>
                 <Button variant="ghost" size="icon" onClick={() => setPreview({ doc: null, url: null, content: null, loading: false, editMode: false })}><X /></Button>
               </div>
@@ -320,27 +361,45 @@ const PrivateSpace: React.FC = () => {
                  preview.url ? <iframe src={preview.url} className="w-full h-full bg-white rounded border-none shadow-sm" /> : 
                  <div className="mt-20 text-slate-400 text-center"><AlertCircle className="mx-auto mb-2" /> Aperçu non disponible</div>}
               </div>
+              
+              {/* PANNEAU D'ÉDITION */}
               {preview.editMode && (
                 <div className="w-80 border-l p-6 bg-white space-y-6 animate-in slide-in-from-right">
-                  <h4 className="font-bold text-slate-900 border-b pb-2">Informations</h4>
-                  <div className="space-y-4">
+                  <h4 className="font-bold text-slate-900 border-b pb-2 flex items-center gap-2">
+                    <Edit className="w-4 h-4 text-blue-600" /> Modification
+                  </h4>
+                  <div className="space-y-5">
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-2"><Type className="w-3 h-3" /> Nom</label>
+                      <Input 
+                        className="bg-slate-50 border-none mt-1 h-10 font-medium"
+                        value={editForm.name} 
+                        onChange={(e) => setEditForm({...editForm, name: e.target.value})} 
+                      />
+                    </div>
+
                     <div>
                       <label className="text-[11px] font-bold text-slate-400 uppercase">Catégorie</label>
                       <select className="w-full mt-1 h-10 border rounded px-2 text-sm bg-slate-50 outline-none focus:ring-1 ring-slate-900" value={editForm.category} onChange={(e) => setEditForm({...editForm, category: e.target.value})}>
                         {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                       </select>
                     </div>
+
                     <div>
-                      <label className="text-[11px] font-bold text-slate-400 uppercase">Mots-clés (Tags)</label>
+                      <label className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-2"><Tag className="w-3 h-3" /> Tags</label>
                       <Input 
-                        placeholder="Tag1, Tag2..." 
                         className="bg-slate-50 border-none mt-1 h-10"
                         value={editForm.tags.join(', ')} 
                         onChange={(e) => setEditForm({...editForm, tags: e.target.value.split(',').map(t => t.trim())})} 
                       />
                     </div>
                   </div>
-                  <Button className="w-full bg-slate-900 hover:bg-black text-white" onClick={handleUpdateDoc}>Enregistrer</Button>
+                  
+                  <div className="pt-4">
+                    <Button className="w-full bg-slate-900 hover:bg-black text-white h-11" onClick={handleUpdateDoc}>
+                      Enregistrer
+                    </Button>
+                  </div>
                 </div>
               )}
             </div>
@@ -348,62 +407,35 @@ const PrivateSpace: React.FC = () => {
         </div>
       )}
 
-      {/* UPLOAD DIALOG - COMPACT AVEC TAGS */}
+      {/* UPLOAD DIALOG */}
       <Dialog open={uploadModalOpen} onOpenChange={setUploadModalOpen}>
         <DialogContent className="max-w-md rounded-3xl p-0 overflow-hidden border-none shadow-2xl">
           <div className="bg-slate-900 p-6 text-white text-center">
             <h2 className="text-xl font-bold">Nouveau document</h2>
-            <p className="text-slate-400 text-xs mt-1">Format PDF, Images, Office acceptés</p>
+            <p className="text-slate-400 text-xs mt-1">PDF, Images, Office acceptés</p>
           </div>
           <div className="p-6 space-y-4">
             <div className="border-2 border-dashed border-slate-200 rounded-2xl p-6 text-center hover:bg-slate-50 transition-colors cursor-pointer group">
               <input type="file" id="u" multiple className="hidden" onChange={(e) => e.target.files && setUploadState(s => ({...s, files: Array.from(e.target.files!)}))} />
               <label htmlFor="u" className="cursor-pointer">
                 <FileText className="w-10 h-10 mx-auto mb-2 text-slate-300 group-hover:text-slate-500 transition-colors" />
-                <p className="text-sm font-semibold text-slate-600">{uploadState.files.length > 0 ? `${uploadState.files.length} fichiers sélectionnés` : "Cliquer pour choisir"}</p>
+                <p className="text-sm font-semibold text-slate-600">{uploadState.files.length > 0 ? `${uploadState.files.length} fichiers` : "Choisir des fichiers"}</p>
               </label>
             </div>
             
             <div className="space-y-3">
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">Catégorie obligatoire</label>
-                <select 
-                  className="w-full mt-1 h-11 border border-slate-200 rounded-xl px-3 text-sm bg-white outline-none focus:ring-2 ring-slate-900" 
-                  value={uploadState.category} 
-                  onChange={(e) => setUploadState(s => ({...s, category: e.target.value}))}
-                >
-                  <option value="">Sélectionner...</option>
+              <select className="w-full h-11 border border-slate-200 rounded-xl px-3 text-sm" value={uploadState.category} onChange={(e) => setUploadState(s => ({...s, category: e.target.value}))}>
+                  <option value="">Sélectionner une catégorie...</option>
                   {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">Tags (optionnel)</label>
-                <Input 
-                  placeholder="Ex: Facture, 2024, Urgent" 
-                  className="h-11 rounded-xl bg-white border-slate-200 focus-visible:ring-slate-900" 
-                  value={uploadState.tagsInput}
-                  onChange={(e) => setUploadState(s => ({...s, tagsInput: e.target.value}))}
-                />
-              </div>
+              </select>
+              <Input placeholder="Tags (optionnel)" className="h-11 rounded-xl" value={uploadState.tagsInput} onChange={(e) => setUploadState(s => ({...s, tagsInput: e.target.value}))} />
             </div>
 
-            {uploadState.isUploading && (
-              <div className="space-y-2">
-                <Progress value={uploadState.progress} className="h-1 bg-slate-100" />
-                <p className="text-[10px] text-center text-slate-400 uppercase font-bold tracking-widest">Envoi : {uploadState.progress}%</p>
-              </div>
-            )}
+            {uploadState.isUploading && <Progress value={uploadState.progress} className="h-1 bg-slate-100" />}
           </div>
           <div className="p-4 bg-slate-50 flex justify-end gap-2 px-6 border-t">
-            <Button variant="ghost" className="rounded-xl" onClick={() => setUploadModalOpen(false)}>Annuler</Button>
-            <Button 
-              className="bg-slate-900 hover:bg-black text-white px-8 rounded-xl shadow-md transition-all" 
-              disabled={!uploadState.files.length || !uploadState.category || uploadState.isUploading} 
-              onClick={handleUpload}
-            >
-              Importer
-            </Button>
+            <Button variant="ghost" onClick={() => setUploadModalOpen(false)}>Annuler</Button>
+            <Button className="bg-slate-900 text-white px-8 rounded-xl" disabled={!uploadState.files.length || !uploadState.category || uploadState.isUploading} onClick={handleUpload}>Importer</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -413,10 +445,9 @@ const PrivateSpace: React.FC = () => {
         <DialogContent className="rounded-2xl max-w-xs p-6 text-center border-none shadow-2xl">
           <div className="w-12 h-12 bg-red-50 text-red-600 rounded-full flex items-center justify-center mx-auto mb-3"><Trash2 className="w-6 h-6" /></div>
           <h3 className="font-bold text-slate-900 text-lg">Supprimer ?</h3>
-          <p className="text-slate-500 text-sm mt-1">Cette action est définitive pour ces fichiers.</p>
           <div className="flex gap-2 mt-6">
-            <Button variant="ghost" className="flex-1 rounded-xl" onClick={() => setDeleteModal({ open: false, id: null, bulk: false })}>Conserver</Button>
-            <Button variant="destructive" className="flex-1 bg-red-600 rounded-xl hover:bg-red-700 shadow-lg shadow-red-100" onClick={handleDelete}>Supprimer</Button>
+            <Button variant="ghost" className="flex-1" onClick={() => setDeleteModal({ open: false, id: null, bulk: false })}>Annuler</Button>
+            <Button variant="destructive" className="flex-1 bg-red-600" onClick={handleDelete}>Supprimer</Button>
           </div>
         </DialogContent>
       </Dialog>

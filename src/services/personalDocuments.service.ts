@@ -11,7 +11,7 @@ export interface DocumentItem {
   mime: string;
   size: number;
   path: string;
-  tags?: string[];
+  tags?: string[]; // En sortie de DB, c'est un tableau
   createdAt: string;
   updatedAt: string;
   deletedAt?: string | null;
@@ -35,10 +35,11 @@ export interface UploadDocumentParams {
   replace?: boolean;
 }
 
+// 🔹 CORRIGÉ : Doit correspondre exactement au DTO attendu par NestJS
 export interface UpdateDocumentParams {
-  name?: string; 
+  name?: string;     // Backend utilise updateDto.name
   category?: string;
-  tags?: string[];
+  tags?: string;     // Backend utilise updateDto.tags.split(',') -> nécessite une string
 }
 
 // --- UTILITAIRES ---
@@ -68,14 +69,10 @@ export const getFileIcon = (fileName: string): string => {
 
 export const personalDocumentsService = {
   /**
-   * Récupère tous les documents avec un filtre optionnel par tag
-   * Optimisé pour éviter d'envoyer un paramètre vide qui ferait planter NestJS
+   * Récupère tous les documents
    */
   getAll: async (token: string, tag?: string): Promise<DocumentItem[]> => {
-    // 1. On construit l'URL de base
     let url = `${API_BASE}/me/documents`;
-
-    // 2. On n'ajoute le query param que si le tag a une vraie valeur (non vide)
     if (tag && tag.trim() !== "") {
       url += `?tag=${encodeURIComponent(tag.trim())}`;
     }
@@ -83,22 +80,22 @@ export const personalDocumentsService = {
     const res = await axios.get<DocumentItem[]>(url, {
       headers: { Authorization: `Bearer ${token}` }
     });
-    
     return res.data;
   },
 
   /**
-   * Récupère le flux binaire d'un fichier
+   * Flux binaire du fichier
    */
   getFileBlob: async (id: string, token: string): Promise<Blob> => {
     const res = await axios.get<Blob>(`${API_BASE}/me/documents/${id}/download`, {
       headers: { Authorization: `Bearer ${token}` },
-      responseType: "blob", // Crucial pour l'aperçu et le téléchargement
+      responseType: "blob",
     });
     return res.data;
   },
+
   /**
-   * Télécharge un fichier sur le poste client
+   * Téléchargement
    */
   download: async (id: string, token: string, filename?: string): Promise<void> => {
     const blob = await personalDocumentsService.getFileBlob(id, token);
@@ -113,8 +110,7 @@ export const personalDocumentsService = {
   },
 
   /**
-   * Upload un ou plusieurs fichiers avec gestion de la progression
-   * Corrigé pour correspondre au DTO (tags en tant que string)
+   * Upload (Prend un tableau de tags et le transforme en string pour le backend)
    */
   upload: async (
     files: File[],
@@ -124,54 +120,31 @@ export const personalDocumentsService = {
   ): Promise<UploadResponse> => {
     const formData = new FormData();
 
-    // 1. Ajout de la catégorie
-    if (params.category) {
-      formData.append("category", params.category);
-    }
-
-    // 2. Ajout du flag de remplacement
-    if (params.replace) {
-      formData.append("replace", "true");
-    }
+    if (params.category) formData.append("category", params.category);
+    if (params.replace) formData.append("replace", "true");
     
-    // 3. CORRECTION DES TAGS : 
-    // Puisque le DTO attend une string (@IsString), on joint le tableau avec des virgules.
+    // Transformation tableau -> string pour NestJS split(',')
     if (params.tags && params.tags.length > 0) {
-      const tagsString = params.tags.join(",");
-      formData.append("tags", tagsString);
+      formData.append("tags", params.tags.join(","));
     }
 
-    // 4. Ajout des fichiers
-    files.forEach((file) => {
-      formData.append("files", file);
-    });
+    files.forEach((file) => formData.append("files", file));
 
-    try {
-      const config: any = {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "multipart/form-data",
-        },
-      };
-      
-      if (onProgress) {
-        config.onUploadProgress = onProgress;
-      }
-      
-      const res = await axios.post<UploadResponse>(
-        `${API_BASE}/me/documents/upload`,
-        formData,
-        config
-      );
-      
-      return res.data;
-    } catch (err: any) {
-      // On laisse l'erreur remonter pour que le composant la gère (doublons, etc.)
-      throw err;
-    }
+    const config: any = {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "multipart/form-data",
+      },
+    };
+    if (onProgress) config.onUploadProgress = onProgress;
+    
+    const res = await axios.post<UploadResponse>(`${API_BASE}/me/documents/upload`, formData, config);
+    return res.data;
   },
+
   /**
-   * Met à jour les métadonnées d'un document (nom, catégorie, tags)
+   * MISE À JOUR (NOM, CATEGORY, TAGS)
+   * 🔹 Les données "data" doivent déjà contenir tags sous forme de string
    */
   update: async (id: string, data: UpdateDocumentParams, token: string): Promise<DocumentItem> => {
     const res = await axios.patch<DocumentItem>(
@@ -183,7 +156,7 @@ export const personalDocumentsService = {
   },
 
   /**
-   * Suppression souple (envoi à la corbeille)
+   * Suppression corbeille
    */
   remove: async (id: string, token: string): Promise<MessageResponse> => {
     const res = await axios.delete<MessageResponse>(`${API_BASE}/me/documents/${id}`, {
@@ -193,7 +166,7 @@ export const personalDocumentsService = {
   },
 
   /**
-   * Restaure un document depuis la corbeille
+   * Restauration
    */
   restore: async (id: string, token: string): Promise<MessageResponse> => {
     const res = await axios.post<MessageResponse>(
@@ -205,7 +178,7 @@ export const personalDocumentsService = {
   },
 
   /**
-   * Suppression définitive du document
+   * Suppression définitive
    */
   permanentDelete: async (id: string, token: string): Promise<MessageResponse> => {
     const res = await axios.delete<MessageResponse>(
