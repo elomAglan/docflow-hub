@@ -1,11 +1,11 @@
 // src/services/profile.service.ts
 import { authService } from "./authService";
-import { Role } from "./users.service"; // On réutilise l'interface Role du usersService
+import { Role } from "./users.service";
 
 export interface UserProfile {
   id: string;
   name: string;
-  role: Role; // 🔹 Changé de string à Role (Objet)
+  role: Role; 
   email: string;
   createdAt: string; 
   avatar?: string;
@@ -19,9 +19,16 @@ export interface OrganizationProfile {
   id: string;
   name: string;
   phone?: string;
-  plan: 'basic' | 'pro' | 'enterprise' | string;
-  subscriptionStart?: string;
-  subscriptionEnd?: string;
+  // 🔹 CRUCIAL : Doit correspondre au @CreateDateColumn() de ton entité NestJS
+  createdAt: string; 
+  plan: {
+    id: string;
+    name: string;
+    trialDays: number; // 🔹 Requis pour calculer la fin de l'essai côté front
+    features?: any;
+  };
+  subscriptionStart?: string; 
+  subscriptionEnd?: string;   
   usersCount: number;
 }
 
@@ -32,117 +39,74 @@ export interface ProfileResponse {
 
 const API_URL = "http://localhost:3000";
 
+const getAuthHeaders = () => ({
+  "Content-Type": "application/json",
+  "Authorization": `Bearer ${authService.getToken()}`,
+});
+
 export const profileService = {
-  // 🔹 Récupérer le profil complet (Moi + Mon entreprise)
   getProfile: async (): Promise<ProfileResponse> => {
-    const token = authService.getToken();
-    if (!token) throw new Error("Token d'authentification manquant.");
+    const headers = getAuthHeaders();
 
-    const headers: HeadersInit = {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    };
-
-    // --- Récupération de l'utilisateur courant ---
     const userRes = await fetch(`${API_URL}/users/me`, { headers });
-    if (!userRes.ok) {
-      const err = await userRes.json().catch(() => ({}));
-      throw new Error(err.message || "Erreur lors de la récupération du profil");
-    }
+    if (!userRes.ok) throw new Error("Erreur lors de la récupération du profil");
     const userResult = await userRes.json();
 
-    // Mapping propre pour s'assurer que le rôle est bien un objet
-    const mappedUser: UserProfile = {
-      id: userResult.id,
-      name: userResult.name,
-      role: userResult.role, // Objet { id, name, description, permissions }
-      email: userResult.email,
-      avatar: userResult.avatar,
-      company: userResult.company, // Relation TypeORM vers l'entreprise
-      createdAt: userResult.createdAt,
-    };
-
-    // --- Récupération de l'organisation ---
-    let organization: OrganizationProfile | null = null;
+    let organization = null;
     try {
-      // On utilise /companies/me pour l'entreprise de l'utilisateur connecté
+      // 🔹 On s'assure que la route /companies/me renvoie bien l'objet Plan complet
       const orgRes = await fetch(`${API_URL}/companies/me`, { headers });
       if (orgRes.ok) {
-        const orgResult = await orgRes.json();
-        organization = {
-          id: orgResult.id,
-          name: orgResult.name,
-          phone: orgResult.phone,
-          plan: orgResult.plan,
-          subscriptionStart: orgResult.subscriptionStart,
-          subscriptionEnd: orgResult.subscriptionEnd,
-          usersCount: orgResult.usersCount || 0,
-        };
+        organization = await orgRes.json();
       }
-    } catch (err) {
-      console.warn("L'utilisateur n'est rattaché à aucune organisation ou erreur API", err);
+    } catch (e) {
+      console.warn("Utilisateur sans organisation");
     }
 
-    return { user: mappedUser, organization };
+    return { user: userResult, organization };
   },
 
-  // ⚡ Mettre à jour le nom/profil de l'utilisateur
-  updateProfile: async (data: { name: string; avatar?: string }): Promise<UserProfile> => {
-    const token = authService.getToken();
+  updateProfile: async (data: { name: string }): Promise<UserProfile> => {
     const res = await fetch(`${API_URL}/users/me`, {
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify(data),
     });
-
+    
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || "Erreur lors de la mise à jour");
+      const err = await res.json();
+      throw new Error(err.message || "Erreur mise à jour profil");
     }
-
     return res.json();
   },
 
-  // ⚡ Mettre à jour les infos de l'entreprise
   updateOrganization: async (data: { name?: string; phone?: string }): Promise<OrganizationProfile> => {
-    const token = authService.getToken();
     const res = await fetch(`${API_URL}/companies/me`, {
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify(data),
     });
 
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || "Erreur lors de la mise à jour de l'organisation");
+      const err = await res.json();
+      throw new Error(err.message || "Erreur mise à jour organisation");
     }
-
     return res.json();
   },
 
-  // ⚡ Changer le mot de passe (Endpoint harmonisé avec usersService)
   changePassword: async (currentPassword: string, newPassword: string): Promise<{ message: string }> => {
-    const token = authService.getToken();
     const res = await fetch(`${API_URL}/users/change-password`, {
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify({ currentPassword, newPassword }),
     });
 
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || "Ancien mot de passe incorrect");
+      const err = await res.json();
+      // 🔹 Correction NestJS : On aplatit le tableau d'erreurs si nécessaire
+      const msg = Array.isArray(err.message) ? err.message[0] : err.message;
+      throw new Error(msg || "Erreur lors du changement de mot de passe");
     }
-
     return res.json();
-  },
+  }
 };

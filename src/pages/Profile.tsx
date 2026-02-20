@@ -2,320 +2,265 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input'; // Ajouté pour la cohérence UI
+import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Edit, User, Mail, Calendar, Briefcase, CreditCard, X, Lock, AlertTriangle } from 'lucide-react';
+import { Edit, Mail, Calendar, Briefcase, CreditCard, X, Lock, AlertTriangle } from 'lucide-react';
 import { profileService, UserProfile, OrganizationProfile } from '@/services/profile.service';
 import { authService } from '@/services/authService';
 import { motion, AnimatePresence } from 'framer-motion';
-
-type AlertType = "success" | "error" | "warning";
-interface Alert {
-  id: number;
-  type: AlertType;
-  message: string;
-}
 
 export default function Profile() {
   const navigate = useNavigate();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [organization, setOrganization] = useState<OrganizationProfile | null>(null);
   const [loading, setLoading] = useState(true);
-
-  // --- Alertes ---
-  const [alerts, setAlerts] = useState<Alert[]>([]);
-
-  // --- Modals ---
+  const [alerts, setAlerts] = useState<any[]>([]);
+  
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isPassModalOpen, setIsPassModalOpen] = useState(false);
-
-  // --- Formulaires ---
   const [editName, setEditName] = useState('');
   const [editCompanyName, setEditCompanyName] = useState('');
   const [passwords, setPasswords] = useState({ current: '', new: '' });
   const [saving, setSaving] = useState(false);
 
-  const addAlert = (type: AlertType, message: string) => {
+  const addAlert = (type: 'success' | 'error' | 'warning', message: string) => {
     const id = Date.now();
-    setAlerts((prev) => [...prev, { id, type, message }]);
-    setTimeout(() => removeAlert(id), 5000);
+    setAlerts(prev => [...prev, { id, type, message }]);
+    setTimeout(() => setAlerts(prev => prev.filter(a => a.id !== id)), 5000);
   };
 
-  const removeAlert = (id: number) => {
-    setAlerts((prev) => prev.filter((alert) => alert.id !== id));
-  };
-
-  const getAlertStyle = (type: AlertType) => {
-    switch (type) {
-      case "success": return "bg-emerald-50 border-emerald-200 text-emerald-800";
-      case "error": return "bg-rose-50 border-rose-200 text-rose-800";
-      case "warning": return "bg-amber-50 border-amber-200 text-amber-800";
-      default: return "";
+  const fetchData = async () => {
+    try {
+      const res = await profileService.getProfile();
+      setUser(res.user);
+      setOrganization(res.organization);
+    } catch (err: any) {
+      addAlert("error", err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (!authService.isLoggedIn()) {
-      navigate('/login');
-      return;
-    }
-
-    const fetchData = async () => {
-      try {
-        const res = await profileService.getProfile();
-        setUser(res.user);
-        setOrganization(res.organization);
-      } catch (error: any) {
-        addAlert("error", error.message || "Erreur de chargement");
-      } finally {
-        setLoading(false);
-      }
-    };
+    if (!authService.isLoggedIn()) { navigate('/login'); return; }
     fetchData();
   }, [navigate]);
 
-  // 🔹 Calcul du rôle (en tenant compte de l'objet Role)
-  const roleName = user?.role?.name || 'USER';
+  const formatDate = (date?: string | Date) => {
+    if (!date) return '-';
+    const d = new Date(date);
+    if (isNaN(d.getTime())) return "Date non définie";
+    return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
+  };
+
+  // --- Logique de détection Essai vs Réel ---
+  const getSubscriptionDetails = () => {
+    if (!organization) return null;
+
+    const now = new Date();
+    const subStart = organization.subscriptionStart ? new Date(organization.subscriptionStart) : null;
+    const subEnd = organization.subscriptionEnd ? new Date(organization.subscriptionEnd) : null;
+    
+    // On détecte si c'est un essai : si la durée totale correspond aux trialDays du plan
+    const trialDays = organization.plan?.trialDays || 0;
+    const durationInDays = subStart && subEnd 
+      ? Math.round((subEnd.getTime() - subStart.getTime()) / (1000 * 60 * 60 * 24)) 
+      : 0;
+
+    const isTrial = durationInDays <= trialDays && durationInDays > 0;
+
+    return {
+      subStart,
+      subEnd,
+      isTrial,
+      daysLeft: subEnd ? Math.ceil((subEnd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)) : 0
+    };
+  };
+
+  const sub = getSubscriptionDetails();
+  const roleName = user?.role?.name || 'Utilisateur';
   const isAdmin = roleName === 'ADMIN' || roleName === 'SUPER_ADMIN';
 
   const handleSaveProfile = async () => {
-    if (!isAdmin) return;
-
-    if (!editName.trim() || !editCompanyName.trim()) {
-      addAlert("warning", "Le nom et l'entreprise sont requis");
-      return;
-    }
     try {
       setSaving(true);
       const updatedUser = await profileService.updateProfile({ name: editName });
-      const updatedOrg = await profileService.updateOrganization({ name: editCompanyName });
-      
       setUser(updatedUser);
-      setOrganization(updatedOrg);
       
-      addAlert("success", "Profil mis à jour !");
+      if (organization && editCompanyName !== organization.name) {
+        const updatedOrg = await profileService.updateOrganization({ name: editCompanyName });
+        setOrganization(updatedOrg);
+      }
+      addAlert("success", "Profil mis à jour");
       setIsModalOpen(false);
-    } catch (error: any) {
-      addAlert("error", error.message);
+    } catch (e: any) {
+      addAlert("error", e.message);
     } finally {
       setSaving(false);
     }
   };
 
   const handleChangePassword = async () => {
-    if (!passwords.current || !passwords.new) {
-      addAlert("warning", "Veuillez remplir les deux champs");
-      return;
-    }
     try {
       setSaving(true);
-      // Correction de l'appel : passage de deux arguments
       await profileService.changePassword(passwords.current, passwords.new);
-      addAlert("success", "Mot de passe modifié avec succès");
+      addAlert("success", "Mot de passe modifié");
       setIsPassModalOpen(false);
       setPasswords({ current: '', new: '' });
-    } catch (error: any) {
-      addAlert("error", error.message);
+    } catch (e: any) {
+      addAlert("error", e.message);
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) return (
-    <div className="p-10 flex justify-center items-center h-full text-muted-foreground animate-pulse">
-      Chargement du profil...
-    </div>
-  );
-  
-  if (!user) return <p className="p-6 text-destructive text-center">Impossible de récupérer les données.</p>;
-
-  const formatDate = (iso: string | undefined) => (iso ? new Date(iso).toLocaleDateString('fr-FR') : '-');
+  if (loading) return <div className="p-10 text-center animate-pulse">Chargement...</div>;
+  if (!user) return null;
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Alertes Animées */}
-      <div className="fixed top-4 right-4 z-[100] space-y-3 w-full max-w-sm">
+    <div className="p-6 space-y-6 max-w-7xl mx-auto">
+      {/* Notifications */}
+      <div className="fixed top-6 right-6 z-[200] space-y-3 w-80">
         <AnimatePresence>
-          {alerts.map((alert) => (
-            <motion.div
-              key={alert.id}
-              initial={{ opacity: 0, x: 50 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              className={`flex items-center justify-between p-4 rounded-xl border shadow-lg ${getAlertStyle(alert.type)}`}
-            >
-              <p className="text-sm font-medium">{alert.message}</p>
-              <button onClick={() => removeAlert(alert.id)} className="ml-4 opacity-50 hover:opacity-100">
-                <X className="w-4 h-4" />
-              </button>
+          {alerts.map(a => (
+            <motion.div key={a.id} initial={{ x: 50, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 50, opacity: 0 }}
+              className={`p-4 rounded-xl shadow-lg border flex justify-between items-center ${
+                a.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'
+              }`}>
+              <span className="text-sm font-medium">{a.message}</span>
+              <X className="w-4 h-4 cursor-pointer opacity-50" onClick={() => setAlerts(prev => prev.filter(i => i.id !== a.id))} />
             </motion.div>
           ))}
         </AnimatePresence>
       </div>
 
-      <PageHeader
-        title="Mon profil"
-        description="Consultez vos informations personnelles et gérez votre sécurité"
-        actions={
-          isAdmin && (
-            <Button variant="outline" className="gap-2" onClick={() => {
-              setEditName(user.name);
-              setEditCompanyName(organization?.name || '');
-              setIsModalOpen(true);
-            }}>
-              <Edit className="w-4 h-4" /> Modifier les infos
-            </Button>
-          )
-        }
+      <PageHeader 
+        title="Paramètres" 
+        description="Gérez vos informations personnelles et votre abonnement" 
+        actions={isAdmin && (
+          <Button onClick={() => { setEditName(user.name); setEditCompanyName(organization?.name || ''); setIsModalOpen(true); }} variant="outline" className="gap-2">
+            <Edit className="w-4 h-4" /> Modifier le profil
+          </Button>
+        )}
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Profil & Organisation */}
+      <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          <Card className="shadow-sm border-muted">
-            <CardContent className="p-6 flex flex-col lg:flex-row gap-6 items-center">
-              <div className="w-24 h-24 rounded-full bg-primary/10 flex items-center justify-center text-2xl font-bold text-primary border border-primary/20">
-                {user.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}
+          <Card>
+            <CardContent className="p-8 flex items-center gap-6">
+              <div className="w-20 h-20 rounded-2xl bg-primary/10 text-primary flex items-center justify-center text-3xl font-bold border border-primary/20">
+                {user.name.charAt(0).toUpperCase()}
               </div>
-              <div className="flex-1 space-y-2 text-center lg:text-left">
-                <h2 className="text-2xl font-bold text-slate-800">{user.name}</h2>
-                <div className="inline-block px-2 py-0.5 rounded bg-slate-100 text-[10px] font-black uppercase text-slate-600 border border-slate-200">
-                  {roleName}
+              <div className="space-y-1">
+                <div className="flex items-center gap-3">
+                  <h2 className="text-2xl font-bold text-slate-900">{user.name}</h2>
+                  <span className="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-black uppercase text-slate-500 border">{roleName}</span>
                 </div>
-                <div className="flex flex-col sm:flex-row sm:gap-6 mt-4 items-center lg:items-start text-muted-foreground">
-                  <div className="flex items-center gap-2 text-sm"><Mail className="w-4 h-4" />{user.email}</div>
-                  <div className="flex items-center gap-2 text-sm"><Calendar className="w-4 h-4" />Inscrit le {formatDate(user.createdAt)}</div>
-                </div>
+                <p className="text-muted-foreground flex items-center gap-2"><Mail className="w-4 h-4" /> {user.email}</p>
               </div>
             </CardContent>
           </Card>
 
-          {organization ? (
-            <Card className="shadow-sm border-muted">
-              <CardHeader><CardTitle className="text-lg">Organisation rattachée</CardTitle></CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center gap-3 text-sm">
-                  <Briefcase className="w-4 h-4 text-primary" />
-                  <span className="font-medium">{organization.name}</span>
-                </div>
-                
-                {isAdmin && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4 pt-4 border-t">
-                    <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                      <CreditCard className="w-4 h-4" />
-                      <span>Plan : <span className="font-bold text-slate-700 capitalize">{organization.plan}</span></span>
-                    </div>
-                    <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                      <User className="w-4 h-4" />
-                      <span>Utilisateurs : {organization.usersCount}</span>
-                    </div>
-                    <div className="flex items-center gap-3 text-sm text-muted-foreground sm:col-span-2">
-                      <Calendar className="w-4 h-4" />
-                      <span>Abonnement : du {formatDate(organization.subscriptionStart)} au {formatDate(organization.subscriptionEnd)}</span>
-                    </div>
+          {organization && sub && (
+            <Card className={`border-t-4 ${sub.isTrial ? 'border-t-amber-400' : 'border-t-emerald-500'}`}>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CreditCard className="w-5 h-5 text-primary" />
+                    {sub.isTrial ? "Période d'essai" : "Abonnement"} {organization.plan?.name}
                   </div>
-                )}
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
+                    sub.isTrial ? 'bg-amber-100 text-amber-700 border-amber-200' : 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                  }`}>
+                    {sub.isTrial ? 'ESSAI EN COURS' : 'PAYÉ'}
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="grid grid-cols-2 gap-6">
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-bold text-muted-foreground uppercase">Activé le</p>
+                    <p className="text-sm font-medium">{formatDate(sub.subStart)}</p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-bold text-muted-foreground uppercase">
+                      {sub.isTrial ? "Fin de l'essai" : "Prochaine facture"}
+                    </p>
+                    <p className="text-sm font-medium">{formatDate(sub.subEnd)}</p>
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <div className="flex justify-between text-[10px] mb-2 font-bold uppercase text-muted-foreground">
+                    <span>Progression du cycle</span>
+                    <span>{sub.daysLeft > 0 ? `${sub.daysLeft} jours restants` : "Expiré"}</span>
+                  </div>
+                  <div className="h-2 bg-slate-100 rounded-full overflow-hidden border">
+                    <motion.div 
+                      initial={{ width: 0 }}
+                      animate={{ width: `${Math.max(0, Math.min(100, (sub.daysLeft / (organization.plan?.trialDays || 30)) * 100))}%` }}
+                      className={`h-full ${sub.isTrial ? 'bg-amber-400' : 'bg-emerald-500'}`}
+                    />
+                  </div>
+                </div>
               </CardContent>
             </Card>
-          ) : (
-            <div className="p-6 border border-dashed rounded-lg text-center text-muted-foreground text-sm">
-              Aucune organisation associée.
-            </div>
           )}
         </div>
 
-        {/* Actions Rapides */}
         <div className="space-y-6">
-          <Card className="shadow-sm border-muted">
-            <CardHeader><CardTitle className="text-lg">Sécurité</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
-              <Button variant="outline" className="w-full justify-start gap-2 h-11" onClick={() => setIsPassModalOpen(true)}>
-                <Lock className="w-4 h-4" /> Changer le mot de passe
-              </Button>
-              {isAdmin && roleName !== 'SUPER_ADMIN' && (
-                <div className="pt-4 mt-4 border-t">
-                  <p className="text-[10px] text-muted-foreground uppercase font-bold mb-2">Zone de danger</p>
-                  <Button variant="ghost" className="w-full justify-start gap-2 h-11 text-destructive hover:bg-destructive/10" onClick={() => addAlert("warning", "Veuillez contacter le Super Admin")}>
-                    <AlertTriangle className="w-4 h-4" /> Supprimer mon compte
-                  </Button>
-                </div>
-              )}
+          <Card>
+            <CardHeader><CardTitle className="text-lg flex items-center gap-2"><Lock className="w-5 h-5" /> Sécurité</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              <Button onClick={() => setIsPassModalOpen(true)} className="w-full justify-start gap-3" variant="outline"><Lock className="w-4 h-4" /> Modifier le mot de passe</Button>
+              <div className="pt-4 border-t">
+                <p className="text-[10px] font-bold text-muted-foreground uppercase mb-3">Zone de danger</p>
+                <Button variant="ghost" className="w-full justify-start gap-3 text-destructive hover:bg-rose-50"><AlertTriangle className="w-4 h-4" /> Supprimer le compte</Button>
+              </div>
             </CardContent>
           </Card>
         </div>
       </div>
 
-      <div className="flex justify-center pt-10">
-        <Button variant="ghost" size="sm" onClick={() => navigate(-1)} className="text-muted-foreground">Retour en arrière</Button>
-      </div>
+      {/* MODAL EDIT PROFIL */}
+      <AnimatePresence>
+        {isModalOpen && (
+          <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[300] flex items-center justify-center p-4">
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
+              <h3 className="text-xl font-bold mb-4">Mettre à jour</h3>
+              <div className="space-y-4">
+                <Input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Votre nom" />
+                {isAdmin && <Input value={editCompanyName} onChange={(e) => setEditCompanyName(e.target.value)} placeholder="Nom entreprise" />}
+              </div>
+              <div className="flex justify-end gap-3 mt-8">
+                <Button variant="ghost" onClick={() => setIsModalOpen(false)}>Annuler</Button>
+                <Button onClick={handleSaveProfile} disabled={saving}>{saving ? "Enregistrement..." : "Enregistrer"}</Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
-      {/* MODAL MODIFIER PROFIL */}
-      {isModalOpen && isAdmin && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[150]" onClick={() => setIsModalOpen(false)}>
-          <motion.div 
-            initial={{ scale: 0.9, opacity: 0 }} 
-            animate={{ scale: 1, opacity: 1 }} 
-            className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl space-y-5" 
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="text-xl font-bold">Mettre à jour les infos</h2>
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold uppercase text-slate-400">Votre Nom</label>
-                <Input value={editName} onChange={(e) => setEditName(e.target.value)} />
+      {/* MODAL PASSWORD */}
+      <AnimatePresence>
+        {isPassModalOpen && (
+          <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[300] flex items-center justify-center p-4">
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
+              <h3 className="text-xl font-bold mb-4 flex items-center gap-2"><Lock className="w-5 h-5 text-primary" /> Sécurité</h3>
+              <div className="space-y-4">
+                <Input type="password" placeholder="Mot de passe actuel" value={passwords.current} onChange={(e) => setPasswords({...passwords, current: e.target.value})} />
+                <Input type="password" placeholder="Nouveau mot de passe" value={passwords.new} onChange={(e) => setPasswords({...passwords, new: e.target.value})} />
               </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold uppercase text-slate-400">Nom de l'entreprise</label>
-                <Input value={editCompanyName} onChange={(e) => setEditCompanyName(e.target.value)} />
+              <div className="flex justify-end gap-3 mt-8">
+                <Button variant="ghost" onClick={() => setIsPassModalOpen(false)}>Annuler</Button>
+                <Button onClick={handleChangePassword} disabled={saving} className="bg-primary">{saving ? "Mise à jour..." : "Confirmer"}</Button>
               </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-4">
-              <Button variant="ghost" onClick={() => setIsModalOpen(false)} disabled={saving}>Annuler</Button>
-              <Button onClick={handleSaveProfile} disabled={saving} className="px-6">
-                {saving ? 'Enregistrement...' : 'Enregistrer'}
-              </Button>
-            </div>
-          </motion.div>
-        </div>
-      )}
-
-      {/* MODAL CHANGER PASSWORD */}
-      {isPassModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[150]" onClick={() => setIsPassModalOpen(false)}>
-          <motion.div 
-            initial={{ scale: 0.9, opacity: 0 }} 
-            animate={{ scale: 1, opacity: 1 }}
-            className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl space-y-5" 
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="text-xl font-bold flex items-center gap-2"><Lock className="w-5 h-5" /> Sécurité</h2>
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold uppercase text-slate-400">Mot de passe actuel</label>
-                <Input 
-                  type="password" 
-                  value={passwords.current} 
-                  onChange={(e) => setPasswords({...passwords, current: e.target.value})} 
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold uppercase text-slate-400">Nouveau mot de passe</label>
-                <Input 
-                  type="password" 
-                  value={passwords.new} 
-                  onChange={(e) => setPasswords({...passwords, new: e.target.value})} 
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-4">
-              <Button variant="ghost" onClick={() => setIsPassModalOpen(false)} disabled={saving}>Annuler</Button>
-              <Button onClick={handleChangePassword} disabled={saving} className="px-6">
-                {saving ? 'Mise à jour...' : 'Confirmer'}
-              </Button>
-            </div>
-          </motion.div>
-        </div>
-      )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
