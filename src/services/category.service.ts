@@ -1,6 +1,4 @@
 import axios from "axios";
-// ✅ Si l'import direct échoue, on peut utiliser le type interne ou s'en passer
-// car Axios le fournit souvent via l'inférence. 
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
@@ -13,7 +11,7 @@ const api = axios.create({
 
 /* ======================================================
     INTERCEPTORS
-   ====================================================== */
+====================================================== */
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("token");
@@ -26,20 +24,14 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // 1. Gestion de la session
     if (error.response?.status === 401) {
       localStorage.removeItem("token");
     }
 
-    // 2. Extraction du message précis du Backend (NestJS)
-    // On vérifie si NestJS a envoyé un message personnalisé
     const backendMessage = error.response?.data?.message;
-
     if (backendMessage) {
-      // Si NestJS renvoie un tableau (validation DTO), on prend le premier.
-      // Sinon on prend le message direct.
-      error.message = Array.isArray(backendMessage) 
-        ? backendMessage[0] 
+      error.message = Array.isArray(backendMessage)
+        ? backendMessage[0]
         : backendMessage;
     }
 
@@ -49,12 +41,23 @@ api.interceptors.response.use(
 
 /* ======================================================
     INTERFACES
-   ====================================================== */
+====================================================== */
 
 export interface CategoryDto {
   name: string;
   description?: string;
   color?: string;
+  parentId?: string | null;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  description?: string;
+  color?: string;
+  parentId?: string | null;
+  children?: Category[];
+  count?: number;
 }
 
 export interface DeleteCategoryResponse {
@@ -65,33 +68,56 @@ export interface DeleteCategoryResponse {
 
 /* ======================================================
     SERVICE
-   ====================================================== */
+====================================================== */
 
 export const CategoryService = {
-  
-  getAll: async (search?: string) => {
-    const response = await api.get<any[]>("/categories", {
+
+  // Liste plate (avec recherche optionnelle)
+  getAll: async (search?: string): Promise<Category[]> => {
+    const response = await api.get<Category[]>("/categories", {
       params: search ? { search } : {},
     });
     return response.data;
   },
 
-  getOne: async (id: string) => {
-    const response = await api.get<any>(`/categories/${id}`);
+  // Arbre complet imbriqué (catégories + sous-dossiers)
+  getTree: async (): Promise<Category[]> => {
+    const response = await api.get<Category[]>("/categories/tree");
     return response.data;
   },
 
-  create: async (data: CategoryDto) => {
-    const response = await api.post<any>("/categories", data);
+  // Enfants directs d'une catégorie
+  getChildren: async (parentId: string): Promise<Category[]> => {
+    const response = await api.get<Category[]>(`/categories/${parentId}/children`);
     return response.data;
   },
 
-  update: async (id: string, data: Partial<CategoryDto>) => {
-    const response = await api.patch<any>(`/categories/${id}`, data);
+  // Chemin complet vers une catégorie (breadcrumb)
+  getBreadcrumb: async (id: string): Promise<Category[]> => {
+    const response = await api.get<Category[]>(`/categories/${id}/breadcrumb`);
     return response.data;
   },
 
-  delete: async (id: string) => {
+  // Détail d'une catégorie
+  getOne: async (id: string): Promise<Category> => {
+    const response = await api.get<Category>(`/categories/${id}`);
+    return response.data;
+  },
+
+  // Créer une catégorie (racine si pas de parentId, sous-dossier sinon)
+  create: async (data: CategoryDto): Promise<Category> => {
+    const response = await api.post<Category>("/categories", data);
+    return response.data;
+  },
+
+  // Modifier nom, description, couleur ou déplacer (changer parentId)
+  update: async (id: string, data: Partial<CategoryDto>): Promise<Category> => {
+    const response = await api.patch<Category>(`/categories/${id}`, data);
+    return response.data;
+  },
+
+  // Supprimer (bloqué si sous-dossiers ou documents présents)
+  delete: async (id: string): Promise<DeleteCategoryResponse> => {
     const response = await api.delete<DeleteCategoryResponse>(`/categories/${id}`);
     return response.data;
   },

@@ -1,299 +1,300 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { 
-  ArrowLeft, Download, Eye, X, Loader2, AlertCircle, 
-  FileText, Calendar, Database, HardDrive 
+import {
+  ArrowLeft, Download, X, Loader2, FileText,
+  HardDrive, Folder, ChevronRight, Plus, Check,
+  MoreVertical, Edit2, Trash2, FolderOpen, RefreshCw
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu";
+import { Badge } from "@/components/ui/badge";
+import { PageHeader } from '@/components/layout/PageHeader';
 import { toast } from "sonner";
+import { documentService } from "@/services/document.service";
+import { CategoryService, Category } from "@/services/category.service";
+import { authService } from "@/services/authService";
 import { cn } from "@/lib/utils";
 
-import { documentService, Document as DocumentType } from '@/services/document.service';
-import { CategoryService } from "@/services/category.service";
-import { Badge } from "@/components/ui/badge";
+const COLORS = [
+  "bg-slate-900", "bg-red-500", "bg-orange-500", "bg-amber-500",
+  "bg-emerald-500", "bg-blue-500", "bg-indigo-500", "bg-purple-500"
+];
 
 const CategoryDetail = () => {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams();
   const navigate = useNavigate();
+  const isAdmin = ["ADMIN", "SUPER_ADMIN", "MANAGER"].includes(authService.getRoleName()?.toUpperCase() || "");
 
-  const [categoryInfo, setCategoryInfo] = useState<any>(null);
-  const [documents, setDocuments] = useState<DocumentType[]>([]);
+  const [cat, setCat] = useState<any>(null);
+  const [docs, setDocs] = useState<any[]>([]);
+  const [children, setChildren] = useState<Category[]>([]);
+  const [breadcrumb, setBreadcrumb] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [preview, setPreview] = useState<{ doc: any; url: string } | null>(null);
 
-  const [previewDoc, setPreviewDoc] = useState<DocumentType | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+  // ÉTATS SÉPARÉS POUR ÉVITER LES BUGS
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [newSub, setNewSub] = useState({ name: "", description: "", color: "bg-slate-900" });
 
-  const getFileIcon = (filename: string) => {
-    const ext = filename?.split('.').pop()?.toLowerCase() || '';
-    if (ext === 'pdf') return '/png/pdf.png';
-    if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return '/png/image.png';
-    if (['doc', 'docx'].includes(ext)) return '/png/word.png';
-    if (['xls', 'xlsx', 'csv'].includes(ext)) return '/png/excel.png';
-    return '/png/file.png';
-  };
-
-  const formatFileSize = (bytes?: number) => {
-    if (!bytes) return '0 B';
-    const i = Math.floor(Math.log(bytes) / Math.log(1024));
-    return (bytes / Math.pow(1024, i)).toFixed(2) + ' ' + ['B', 'KB', 'MB', 'GB'][i];
-  };
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editSub, setEditSub] = useState<any | null>(null);
 
   const fetchData = async () => {
     if (!id) return;
     try {
       setLoading(true);
-      const [catRes, allDocs] = await Promise.all([
+      const [category, allDocs, subfolders, crumbs] = await Promise.all([
         CategoryService.getOne(id),
-        documentService.getAll()
+        documentService.getAll(),
+        CategoryService.getChildren(id),
+        CategoryService.getBreadcrumb(id),
       ]);
-      setCategoryInfo(catRes.data);
-      const filteredDocs = allDocs.filter(doc => doc.category?.id === id);
-      setDocuments(filteredDocs);
-    } catch (err) {
-      toast.error("Erreur de chargement");
+      setCat(category);
+      setDocs(allDocs.filter((doc: any) => doc.category?.id === id));
+      setChildren(subfolders);
+      setBreadcrumb(crumbs);
+    } catch {
+      toast.error("Erreur lors du chargement");
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchData();
-    return () => { if (previewUrl) window.URL.revokeObjectURL(previewUrl); };
-  }, [id]);
+  useEffect(() => { fetchData(); }, [id]);
 
-  const handleOpenPreview = async (doc: DocumentType) => {
-    setPreviewDoc(doc);
-    setIsPreviewLoading(true);
+  const handleAddSubfolder = async () => {
+    if (!newSub.name.trim()) return toast.error("Nom obligatoire");
+    try {
+      const created = await CategoryService.create({ ...newSub, parentId: id });
+      setChildren([...children, created]);
+      setIsAddOpen(false);
+      setNewSub({ name: "", description: "", color: "bg-slate-900" });
+      toast.success("Sous-dossier créé");
+    } catch (err: any) { toast.error("Erreur à la création"); }
+  };
+
+  const handleUpdateSubfolder = async () => {
+    if (!editSub || !editSub.name.trim()) return;
+    try {
+      const updated = await CategoryService.update(editSub.id, {
+        name: editSub.name,
+        description: editSub.description,
+        color: editSub.color
+      });
+      setChildren(children.map(c => c.id === editSub.id ? updated : c));
+      setIsEditOpen(false);
+      setEditSub(null);
+      toast.success("Mis à jour avec succès");
+    } catch (err: any) { toast.error("Erreur à la modification"); }
+  };
+
+  const handleDelete = async (e: React.MouseEvent, childId: string) => {
+    e.stopPropagation();
+    if (!confirm("Supprimer ce sous-dossier ?")) return;
+    try {
+      await CategoryService.delete(childId);
+      setChildren(children.filter(c => c.id !== childId));
+      toast.success("Supprimé");
+    } catch (err: any) { toast.error("Erreur"); }
+  };
+
+  const handleFile = async (doc: any, isPreview: boolean) => {
     try {
       const blob = await documentService.downloadFile(doc.id);
-      const url = window.URL.createObjectURL(blob);
-      if (previewUrl) window.URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(url);
-    } catch (err) {
-      toast.error("Aperçu indisponible");
-      setPreviewDoc(null);
-    } finally {
-      setIsPreviewLoading(false);
-    }
+      const url = URL.createObjectURL(blob);
+      if (isPreview) setPreview({ doc, url });
+      else {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = doc.originalName;
+        a.click();
+      }
+    } catch { toast.error("Échec du téléchargement"); }
   };
 
-  const closePreview = () => {
-    if (previewUrl) window.URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(null);
-    setPreviewDoc(null);
-  };
-
-  const handleDownload = async (doc: DocumentType) => {
-    try {
-      const blob = await documentService.downloadFile(doc.id);
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', doc.originalName || 'fichier');
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-    } catch (err) {
-      toast.error("Échec du téléchargement");
-    }
-  };
+  const ColorPicker = ({ selected, onSelect }: any) => (
+    <div className="flex flex-wrap gap-2 py-2">
+      {COLORS.map(c => (
+        <button
+          key={c}
+          type="button"
+          onClick={() => onSelect(c)}
+          className={cn("w-6 h-6 rounded-md transition-all", c, selected === c ? "ring-2 ring-offset-2 ring-slate-400 scale-110" : "opacity-60")}
+        >
+          {selected === c && <Check className="w-3 h-3 text-white mx-auto" />}
+        </button>
+      ))}
+    </div>
+  );
 
   if (loading) return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-      <Loader2 className="w-10 h-10 animate-spin text-slate-900" />
-      <p className="text-slate-400 font-bold uppercase text-xs tracking-widest">Chargement du dossier...</p>
+    <div className="flex flex-col items-center justify-center h-full gap-3">
+      <Loader2 className="animate-spin text-blue-500 w-8 h-8" />
+      <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Chargement...</span>
     </div>
   );
 
   return (
-    <div className="p-6 space-y-8 max-w-7xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-700">
-      
-      {/* Header Stylisé */}
-      <div className="flex flex-col gap-6">
-        <Button 
-          variant="ghost" 
-          size="sm" 
-          onClick={() => navigate("/categories")} 
-          className="w-fit hover:bg-slate-100 rounded-xl px-4 text-slate-500 font-bold uppercase text-[10px] tracking-widest"
-        >
-          <ArrowLeft className="w-3 h-3 mr-2" /> Retour aux dossiers
-        </Button>
-
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-5">
-            {/* Barre de couleur dynamique (Gris/Cendre si choisi) */}
-            <div className={cn("w-2 h-16 rounded-full", categoryInfo?.color || "bg-slate-200")} />
-            
-            <div>
-              <h1 className="text-4xl font-black tracking-tighter text-slate-900 uppercase leading-none">
-                {categoryInfo?.name}
-              </h1>
-              <div className="flex items-center gap-4 mt-2">
-                <Badge variant="secondary" className="bg-slate-100 text-slate-600 border-none rounded-lg px-2 py-0.5 text-[10px] font-bold">
-                  <Database className="w-3 h-3 mr-1" /> {documents.length} FICHIERS
-                </Badge>
-                <p className="text-slate-400 text-sm font-medium">{categoryInfo?.description}</p>
-              </div>
-            </div>
+    <div className="h-full flex flex-col space-y-3 p-6 overflow-hidden">
+      {/* Navigation & Header */}
+      <div className="flex flex-col gap-2 flex-shrink-0">
+        <button onClick={() => navigate(-1)} className="flex items-center text-[10px] font-black uppercase text-slate-400 hover:text-blue-600 transition-colors w-fit">
+          <ArrowLeft className="w-3 h-3 mr-1" /> Retour
+        </button>
+        
+        <div className="flex justify-between items-start">
+          <div>
+            <nav className="flex items-center gap-1 text-[10px] text-slate-400 mb-1 uppercase font-bold">
+              {breadcrumb.map((crumb, i) => (
+                <React.Fragment key={crumb.id}>
+                  <span className={cn("cursor-pointer hover:text-slate-900", i === breadcrumb.length -1 && "text-blue-600")} onClick={() => navigate(`/categories/${crumb.id}`)}>
+                    {crumb.name}
+                  </span>
+                  {i < breadcrumb.length - 1 && <ChevronRight className="w-2.5 h-2.5" />}
+                </React.Fragment>
+              ))}
+            </nav>
+            <PageHeader title={cat?.name} description={`${children.length} Dossiers · ${docs.length} Fichiers`} />
           </div>
 
-          <div className="flex items-center gap-2 bg-white p-2 rounded-2xl border border-slate-100 shadow-sm">
-            <div className="px-4 text-right">
-              <p className="text-[10px] font-bold text-slate-400 uppercase leading-none">Taille totale</p>
-              <p className="text-lg font-black text-slate-900 tracking-tighter">
-                {formatFileSize(documents.reduce((acc, doc) => acc + (doc.size || 0), 0))}
-              </p>
-            </div>
-            <div className="h-10 w-px bg-slate-100 mx-2" />
-            <Button size="icon" className="bg-slate-900 hover:bg-black rounded-xl w-10 h-10">
-               <Download className="w-4 h-4 text-white" />
-            </Button>
-          </div>
+          {isAdmin && (
+             <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+                <DialogTrigger asChild>
+                  <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-sm h-9">
+                    <Plus className="w-4 h-4 mr-2" /> Nouveau sous-dossier
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="p-0 overflow-hidden border-none shadow-2xl rounded-xl">
+                  <div className="bg-slate-900 p-6 text-white text-sm font-bold uppercase tracking-widest">Nouveau Sous-Dossier</div>
+                  <div className="p-6 space-y-4 bg-white">
+                    <div className="space-y-1"><label className="text-[10px] font-bold text-slate-400 uppercase">Nom</label><Input value={newSub.name} onChange={e => setNewSub({...newSub, name: e.target.value})} className="h-11 bg-slate-50 border-none" /></div>
+                    <div className="space-y-1"><label className="text-[10px] font-bold text-slate-400 uppercase">Couleur</label><ColorPicker selected={newSub.color} onSelect={(c:any) => setNewSub({...newSub, color: c})} /></div>
+                    <Button onClick={handleAddSubfolder} className="w-full h-11 bg-blue-600 hover:bg-blue-700">Créer</Button>
+                  </div>
+                </DialogContent>
+             </Dialog>
+          )}
         </div>
       </div>
 
-      {/* Liste des Documents */}
-      <div className="bg-white rounded-[2rem] border border-slate-100 shadow-xl shadow-slate-200/50 overflow-hidden">
-        <Table>
-          <TableHeader className="bg-slate-50/50">
-            <TableRow className="border-slate-100 hover:bg-transparent">
-              <TableHead className="font-bold text-slate-400 uppercase text-[10px] py-6 px-8">Document</TableHead>
-              <TableHead className="font-bold text-slate-400 uppercase text-[10px]">Taille</TableHead>
-              <TableHead className="font-bold text-slate-400 uppercase text-[10px]">Date d'ajout</TableHead>
-              <TableHead className="text-right font-bold text-slate-400 uppercase text-[10px] px-8">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {documents.length > 0 ? (
-              documents.map((doc) => (
-                <TableRow key={doc.id} className="group border-slate-50 hover:bg-slate-50/50 transition-all">
-                  <TableCell className="py-5 px-8">
-                    <div className="flex items-center gap-4">
-                      <div className="relative">
-                        <img src={getFileIcon(doc.originalName)} alt="" className="w-10 h-10 object-contain drop-shadow-sm group-hover:scale-110 transition-transform" />
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="font-bold text-slate-900 text-sm truncate max-w-[250px] lg:max-w-md uppercase tracking-tight">
-                          {doc.originalName}
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-bold">DOCUMENT NUMÉRISÉ</span>
-                      </div>
+      <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar space-y-6 pb-10">
+        {/* Grille Sous-dossiers */}
+        {children.length > 0 && (
+          <div className="space-y-3">
+            <h2 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.2em] ml-1">Sous-Dossiers</h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+              {children.map((child) => (
+                <Card 
+                  key={child.id} 
+                  onClick={() => navigate(`/categories/${child.id}`)} 
+                  className="group relative flex flex-col items-center p-4 transition-all hover:border-blue-200 cursor-pointer bg-white border-slate-100 shadow-sm active:scale-95"
+                >
+                  {isAdmin && (
+                    <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                       <DropdownMenu>
+                        <DropdownMenuTrigger asChild onClick={e => e.stopPropagation()}>
+                          <Button variant="ghost" size="icon" className="h-7 w-7"><MoreVertical className="w-4 h-4" /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="rounded-xl w-40">
+                          <DropdownMenuItem onClick={e => { e.stopPropagation(); setEditSub({...child}); setIsEditOpen(true); }}>
+                            <Edit2 className="w-3.5 h-3.5 mr-2" /> Modifier
+                          </DropdownMenuItem>
+                          <DropdownMenuItem className="text-red-600 focus:bg-red-50" onClick={e => handleDelete(e, child.id)}>
+                            <Trash2 className="w-3.5 h-3.5 mr-2" /> Supprimer
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center text-slate-500 gap-1.5 font-medium text-xs">
-                      <HardDrive className="w-3 h-3" /> {formatFileSize(doc.size)}
+                  )}
+                  <img src="/png/folder.png" className="w-12 h-12 mb-2 group-hover:scale-110 transition-transform" alt="folder" />
+                  <div className="text-center w-full">
+                    <div className="flex items-center justify-center gap-1.5 mb-1">
+                      <div className={cn("w-2 h-2 rounded-full", child.color || "bg-slate-400")} />
+                      <span className="text-[11px] font-bold uppercase truncate max-w-full tracking-tight">{child.name}</span>
                     </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center text-slate-500 gap-1.5 font-medium text-xs">
-                      <Calendar className="w-3 h-3" /> {doc.createdAt ? new Date(doc.createdAt).toLocaleDateString() : "--"}
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-right px-8">
-                    <div className="flex justify-end gap-2">
-                      <Button 
-                        variant="ghost" 
-                        size="sm" 
-                        onClick={() => handleOpenPreview(doc)}
-                        className="rounded-xl hover:bg-white hover:shadow-md text-slate-600 font-bold text-[10px] uppercase"
-                      >
-                        <Eye className="w-3.5 h-3.5 mr-2" /> Aperçu
-                      </Button>
-                      <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        onClick={() => handleDownload(doc)}
-                        className="rounded-xl hover:bg-slate-900 hover:text-white transition-colors h-8 w-8"
-                      >
-                        <Download className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={4} className="h-60 text-center">
-                  <div className="flex flex-col items-center justify-center gap-3">
-                    <div className="bg-slate-50 p-6 rounded-full">
-                       <FileText className="w-10 h-10 text-slate-200" />
-                    </div>
-                    <p className="text-slate-400 font-bold uppercase text-[10px] tracking-widest">Ce dossier ne contient aucun document</p>
                   </div>
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+                </Card>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Liste Fichiers */}
+        <div className="space-y-3">
+          <h2 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.2em] ml-1">Fichiers</h2>
+          {docs.length > 0 ? (
+            <Card className="border-slate-100 shadow-sm overflow-hidden">
+              <div className="divide-y divide-slate-50">
+                {docs.map((doc) => (
+                  <div key={doc.id} className="flex items-center justify-between p-3 px-4 hover:bg-slate-50/50 group transition-colors">
+                    <div className="flex items-center gap-4">
+                      <div className="p-2 bg-blue-50 text-blue-500 rounded-lg group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                        <FileText className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold uppercase text-slate-700">{doc.originalName}</p>
+                        <p className="text-[10px] text-slate-400 font-medium">{(doc.size / 1024 / 1024).toFixed(2)} MB • PDF</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button variant="outline" size="sm" onClick={() => handleFile(doc, true)} className="h-8 text-[10px] font-bold uppercase rounded-md border-slate-200">Aperçu</Button>
+                      <Button variant="ghost" size="icon" onClick={() => handleFile(doc, false)} className="h-8 w-8 text-slate-400 hover:text-blue-600"><Download className="w-4 h-4" /></Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          ) : (
+            children.length === 0 && (
+              <div className="flex flex-col items-center justify-center py-20 opacity-30 border-2 border-dashed rounded-3xl">
+                <FolderOpen className="w-12 h-12 mb-2" />
+                <p className="text-xs font-bold uppercase">Ce dossier est vide</p>
+              </div>
+            )
+          )}
+        </div>
       </div>
 
-      {/* Preview Modal (Style Apple-like) */}
-      {previewDoc && (
-        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-md flex items-center justify-center z-[100] p-4 md:p-10 animate-in fade-in duration-300">
-          <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-6xl h-full flex flex-col overflow-hidden border border-white/20">
-            {/* Modal Header */}
-            <div className="flex justify-between items-center p-6 border-b border-slate-100 bg-white">
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-slate-50 rounded-2xl">
-                   <img src={getFileIcon(previewDoc.originalName)} className="w-6 h-6" alt="" />
-                </div>
-                <div>
-                  <h3 className="font-black text-slate-900 uppercase tracking-tighter leading-none">{previewDoc.originalName}</h3>
-                  <p className="text-[10px] font-bold text-slate-400 mt-1 uppercase tracking-widest">Mode prévisualisation</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <Button className="bg-slate-900 hover:bg-black text-white rounded-xl px-6 font-bold uppercase text-xs shadow-lg" onClick={() => handleDownload(previewDoc)}>
-                  <Download className="w-3.5 h-3.5 mr-2" /> Télécharger
-                </Button>
-                <button 
-                  onClick={closePreview}
-                  className="p-2 hover:bg-slate-100 rounded-full transition-colors"
-                >
-                  <X className="w-6 h-6 text-slate-400" />
-                </button>
+      {/* MODAL EDIT - Séparé */}
+      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <DialogContent className="p-0 overflow-hidden border-none shadow-2xl rounded-xl">
+          <div className="bg-slate-900 p-6 text-white text-sm font-bold uppercase flex items-center gap-2 tracking-widest">
+            <Edit2 className="w-4 h-4" /> Modifier Dossier
+          </div>
+          {editSub && (
+            <div className="p-6 space-y-4 bg-white">
+              <div className="space-y-1"><label className="text-[10px] font-bold text-slate-400 uppercase">Nom</label><Input value={editSub.name} onChange={e => setEditSub({...editSub, name: e.target.value})} className="h-11 bg-slate-50 border-none font-bold text-slate-700" /></div>
+              <div className="space-y-1"><label className="text-[10px] font-bold text-slate-400 uppercase">Couleur</label><ColorPicker selected={editSub.color} onSelect={(c:any) => setEditSub({...editSub, color: c})} /></div>
+              <div className="space-y-1"><label className="text-[10px] font-bold text-slate-400 uppercase">Description</label><Input value={editSub.description || ""} onChange={e => setEditSub({...editSub, description: e.target.value})} className="h-11 bg-slate-50 border-none" /></div>
+              <div className="flex gap-2 pt-2">
+                <Button variant="outline" onClick={() => setIsEditOpen(false)} className="flex-1">Annuler</Button>
+                <Button onClick={handleUpdateSubfolder} className="flex-1 bg-slate-900 hover:bg-black">Sauvegarder</Button>
               </div>
             </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
-            {/* Content View */}
-            <div className="flex-1 bg-slate-50/50 relative overflow-hidden">
-              {isPreviewLoading ? (
-                <div className="h-full flex flex-col items-center justify-center gap-4">
-                  <Loader2 className="w-8 h-8 animate-spin text-slate-900" />
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Chargement du flux...</p>
-                </div>
-              ) : previewUrl ? (
-                (() => {
-                  const ext = previewDoc.originalName?.split('.').pop()?.toLowerCase() || '';
-                  if (['jpg', 'jpeg', 'png', 'webp', 'svg'].includes(ext)) {
-                    return (
-                      <div className="h-full flex items-center justify-center p-8">
-                        <img src={previewUrl} className="max-w-full max-h-full object-contain rounded-lg shadow-2xl bg-white" alt="Aperçu" />
-                      </div>
-                    );
-                  }
-                  if (ext === 'pdf') {
-                    return <iframe src={`${previewUrl}#toolbar=0`} className="w-full h-full border-none" title="PDF Preview" />;
-                  }
-                  return (
-                    <div className="h-full flex flex-col items-center justify-center text-center p-10">
-                      <div className="bg-white p-10 rounded-[3rem] shadow-xl border border-slate-100 max-w-md">
-                        <AlertCircle className="w-16 h-16 text-slate-200 mx-auto mb-6" />
-                        <h4 className="text-xl font-black text-slate-900 uppercase tracking-tighter">Format non supporté</h4>
-                        <p className="text-slate-500 text-sm mt-2 mb-8 font-medium">L'aperçu direct n'est pas possible pour les fichiers .{ext}.</p>
-                        <Button onClick={() => handleDownload(previewDoc)} className="w-full bg-slate-900 hover:bg-black rounded-2xl h-12">
-                          Télécharger pour voir
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })()
-              ) : null}
-            </div>
+      {/* Preview Fullscreen */}
+      {preview && (
+        <div className="fixed inset-0 bg-slate-900/95 z-[100] flex flex-col">
+          <div className="p-4 flex justify-between items-center text-white border-b border-white/10">
+            <span className="text-xs font-bold uppercase tracking-widest">{preview.doc.originalName}</span>
+            <Button variant="ghost" onClick={() => setPreview(null)} className="text-white hover:bg-white/10"><X /></Button>
+          </div>
+          <div className="flex-1 overflow-auto p-4 flex justify-center">
+            {preview.doc.originalName.toLowerCase().endsWith(".pdf") ? (
+              <iframe src={preview.url} className="w-full max-w-5xl h-full rounded-lg bg-white shadow-2xl" />
+            ) : (
+              <img src={preview.url} className="max-w-full max-h-full object-contain rounded-lg" />
+            )}
           </div>
         </div>
       )}

@@ -1,318 +1,228 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { 
-  Plus, Search, MoreVertical, Trash2, Edit2, Check, Folder 
+  Plus, Search, MoreVertical, Trash2, Edit2, 
+  Check, FolderOpen, Loader2, RefreshCw
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { 
-  Dialog, DialogContent, DialogHeader, DialogTitle, 
-  DialogFooter, DialogTrigger 
-} from "@/components/ui/dialog";
-import { 
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, 
-  DropdownMenuTrigger 
-} from "@/components/ui/dropdown-menu";
+import { Card, CardContent } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { PageHeader } from '@/components/layout/PageHeader';
 import { toast } from "sonner";
 import { CategoryService } from "@/services/category.service";
-import { cn } from "@/lib/utils";
 import { authService } from "@/services/authService";
+import { cn } from "@/lib/utils";
 
 const PRESET_COLORS = [
-  "bg-slate-900", "bg-slate-500", "bg-red-500", "bg-orange-500", 
-  "bg-amber-500", "bg-emerald-500", "bg-blue-500", "bg-indigo-500", 
-  "bg-purple-500", "bg-pink-500", "bg-cyan-500"
+  "bg-slate-900", "bg-red-500", "bg-orange-500", "bg-amber-500", 
+  "bg-emerald-500", "bg-blue-500", "bg-indigo-500", "bg-purple-500"
 ];
 
 const Categories = () => {
   const navigate = useNavigate();
-  const roleName = authService.getRoleName()?.toUpperCase() || "";
-  const isAdmin = roleName === "ADMIN" || roleName === "SUPER_ADMIN";
+  const roleName = useMemo(() => authService.getRoleName()?.toUpperCase() || "", []);
+  const isAdmin = useMemo(() => ["ADMIN", "SUPER_ADMIN", "MANAGER"].includes(roleName), [roleName]);
 
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
 
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [newCat, setNewCat] = useState({
-    name: "",
-    description: "",
-    color: "bg-slate-900"
-  });
+  const [newCat, setNewCat] = useState({ name: "", description: "", color: "bg-slate-900" });
 
-  const [editCat, setEditCat] = useState<any | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editCat, setEditCat] = useState<any | null>(null);
 
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     try {
       setLoading(true);
       const data = await CategoryService.getAll();
-      setCategories(Array.isArray(data) ? data : []);
-    } catch (error: any) {
-      toast.error(error.message || "Erreur lors du chargement des catégories");
-    } finally {
-      setLoading(false);
+      const roots = Array.isArray(data) ? data.filter(c => !c.parentId) : [];
+      setCategories(roots);
+    } catch (err: any) { 
+      toast.error("Erreur de chargement"); 
+    } finally { 
+      setLoading(false); 
     }
-  };
-
-  useEffect(() => {
-    fetchCategories();
   }, []);
 
+  useEffect(() => { fetchCategories(); }, [fetchCategories]);
+
+  const filtered = useMemo(() => {
+    return categories.filter(c => 
+      c.name?.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+  }, [categories, searchTerm]);
+
   const handleAddCategory = async () => {
-    if (!newCat.name.trim()) {
-      toast.error("Le nom est obligatoire");
-      return;
-    }
+    if (!newCat.name.trim()) return toast.error("Nom obligatoire");
     try {
-      const createdCategory = await CategoryService.create(newCat);
-      setCategories((prev) => [createdCategory, ...prev]);
-      toast.success("Catégorie ajoutée");
-      setNewCat({ name: "", description: "", color: "bg-slate-900" });
+      const created = await CategoryService.create(newCat);
+      setCategories(prev => [created, ...prev]);
       setIsAddOpen(false);
-    } catch (error: any) {
-      toast.error(error.message || "Erreur lors de l'ajout");
-    }
-  };
-
-  const handleDelete = async (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
-    if (!confirm("Voulez-vous vraiment supprimer cette catégorie ?")) return;
-    try {
-      await CategoryService.delete(id);
-      setCategories(categories.filter(c => c.id !== id));
-      toast.success("Catégorie supprimée");
-    } catch (error: any) {
-      toast.error(error.message || "Erreur lors de la suppression");
-    }
-  };
-
-  const handleEditClick = (e: React.MouseEvent, cat: any) => {
-    e.stopPropagation();
-    setEditCat({ ...cat });
-    setIsEditOpen(true);
+      setNewCat({ name: "", description: "", color: "bg-slate-900" });
+      toast.success("Catégorie créée");
+    } catch (err: any) { toast.error("Erreur lors de l'ajout"); }
   };
 
   const handleUpdateCategory = async () => {
     if (!editCat || !editCat.name.trim()) return;
     try {
-      const updatedCat = await CategoryService.update(editCat.id, {
+      const updated = await CategoryService.update(editCat.id, {
         name: editCat.name,
         description: editCat.description,
         color: editCat.color
       });
-      setCategories(categories.map(c => c.id === editCat.id ? updatedCat : c));
-      toast.success("Catégorie mise à jour");
+      setCategories(prev => prev.map(c => c.id === editCat.id ? updated : c));
       setIsEditOpen(false);
       setEditCat(null);
-    } catch (error: any) {
-      toast.error(error.message || "Erreur lors de la mise à jour");
-    }
+      toast.success("Catégorie mise à jour");
+    } catch (err: any) { toast.error("Erreur lors de la modification"); }
   };
 
-  const filtered = Array.isArray(categories) 
-    ? categories.filter(c => c.name?.toLowerCase().includes(searchTerm.toLowerCase()))
-    : [];
+  const handleDelete = useCallback(async (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    if (!confirm("Supprimer ce dossier racine ?")) return;
+    try {
+      await CategoryService.delete(id);
+      setCategories(prev => prev.filter(c => c.id !== id));
+      toast.success("Supprimé");
+    } catch (err: any) { toast.error("Erreur"); }
+  }, []);
 
-  const getActiveCount = (cat: any) => {
-    if (Array.isArray(cat.documents)) {
-      return cat.documents.filter((d: any) => !d.archivedAt).length;
-    }
-    return cat.count || 0;
-  };
-
-  const ColorPicker = ({ selectedColor, onSelect }: { selectedColor: string, onSelect: (color: string) => void }) => (
-    <div className="flex flex-wrap gap-2 mt-2">
-      {PRESET_COLORS.map((color) => (
-        <button
-          key={color}
-          type="button"
-          onClick={() => onSelect(color)}
-          className={cn(
-            "w-7 h-7 rounded-full transition-all border-2 flex items-center justify-center",
-            color,
-            selectedColor === color ? "border-slate-950 scale-110 shadow-md" : "border-transparent hover:scale-105"
-          )}
-        >
-          {selectedColor === color && <Check className="w-4 h-4 text-white" />}
-        </button>
-      ))}
-    </div>
-  );
+  const openEditModal = useCallback((e: React.MouseEvent, cat: any) => {
+    e.stopPropagation();
+    setEditCat({ ...cat });
+    setIsEditOpen(true);
+  }, []);
 
   return (
-    <div className="p-6 space-y-8 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="flex justify-between items-end">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">Catégories</h1>
-          <p className="text-slate-500 text-sm mt-1">Organisez vos documents par thématiques</p>
-        </div>
+    <div className="h-full flex flex-col space-y-3 overflow-hidden p-6 bg-white">
+      <div className="flex-shrink-0">
+        <PageHeader title="Catégories" description="Espaces de stockage racine et thématiques" />
+      </div>
 
-        <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-          <DialogTrigger asChild>
-            <Button className="gap-2 bg-slate-900 hover:bg-black text-white px-6 rounded-xl shadow-lg transition-all">
-              <Plus className="w-4 h-4" /> Nouvelle catégorie
+      <Card className="flex-shrink-0 shadow-sm border-slate-200 bg-slate-50/30">
+        <CardContent className="p-2 px-3 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={fetchCategories} className="h-9 bg-white border-slate-200">
+              <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+              Actualiser
             </Button>
-          </DialogTrigger>
-          <DialogContent className="rounded-3xl border-none shadow-2xl">
-            <DialogHeader>
-              <DialogTitle className="text-xl font-bold">Créer une catégorie</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-5 py-4">
-              <div className="space-y-2">
-                <label className="text-[11px] font-bold text-slate-400 uppercase ml-1">Nom du dossier</label>
-                <Input
-                  className="h-11 rounded-xl bg-slate-50 border-none focus-visible:ring-1 focus-visible:ring-slate-950"
-                  value={newCat.name}
-                  onChange={(e) => setNewCat({ ...newCat, name: e.target.value })}
-                  placeholder="Ex: Factures, Contrats..."
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-[11px] font-bold text-slate-400 uppercase ml-1">Couleur distinctive</label>
-                <ColorPicker
-                  selectedColor={newCat.color}
-                  onSelect={(color) => setNewCat({ ...newCat, color })}
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-[11px] font-bold text-slate-400 uppercase ml-1">Description (Optionnel)</label>
-                <Input
-                  className="h-11 rounded-xl bg-slate-50 border-none focus-visible:ring-1 focus-visible:ring-slate-950"
-                  value={newCat.description}
-                  onChange={(e) => setNewCat({ ...newCat, description: e.target.value })}
-                />
-              </div>
-            </div>
-            <DialogFooter className="gap-2">
-              <Button variant="ghost" className="rounded-xl" onClick={() => setIsAddOpen(false)}>Annuler</Button>
-              <Button className="bg-slate-900 hover:bg-black text-white px-8 rounded-xl" onClick={handleAddCategory}>Créer</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </div>
+            
+            {isAdmin && (
+              <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+                <DialogTrigger asChild>
+                  {/* BOUTON BLACK & WHITE */}
+                  <Button size="sm" className="h-9 bg-slate-950 hover:bg-black text-white border-none transition-colors">
+                    <Plus className="w-4 h-4 mr-2" /> Nouveau dossier
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-md p-0 overflow-hidden rounded-xl border-none shadow-2xl">
+                  <div className="bg-slate-950 p-6 text-white text-lg font-bold uppercase">Nouveau dossier</div>
+                  <div className="p-6 space-y-4 bg-white">
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase text-slate-400">Nom</label>
+                      <Input value={newCat.name} onChange={e => setNewCat({...newCat, name: e.target.value})} className="bg-slate-50 border-none h-11" placeholder="Ex: Finance" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase text-slate-400">Couleur</label>
+                      <div className="flex flex-wrap gap-2.5 py-2">
+                        {PRESET_COLORS.map(color => (
+                          <button key={color} type="button" onClick={() => setNewCat({...newCat, color})} className={cn("w-7 h-7 rounded-md transition-all flex items-center justify-center hover:scale-110", color, newCat.color === color ? "ring-2 ring-offset-2 ring-slate-400 scale-110 shadow-sm" : "opacity-70")}>
+                            {newCat.color === color && <Check className="w-3.5 h-3.5 text-white" />}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <Button onClick={handleAddCategory} className="w-full h-11 bg-slate-950 hover:bg-black text-white">Créer le dossier</Button>
+                  </div>
+                </DialogContent>
+              </Dialog>
+            )}
+          </div>
 
-      {/* Barre de recherche */}
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-        <Input
-          placeholder="Rechercher une catégorie..."
-          className="pl-10 h-11 bg-white border-slate-200 rounded-xl focus-visible:ring-slate-900 shadow-sm"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-        />
-      </div>
+          <div className="relative max-w-sm w-full">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Input className="h-9 bg-white pl-9 border-slate-200 focus:ring-slate-950" placeholder="Rechercher..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
+          </div>
+        </CardContent>
+      </Card>
 
-      {/* Grid de dossiers */}
-      <div className="min-h-[300px]">
+      <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-20 text-slate-400 gap-3">
-             <div className="w-8 h-8 border-2 border-slate-900 border-t-transparent rounded-full animate-spin" />
-             <p className="text-sm font-medium">Chargement des dossiers...</p>
+          <div className="flex flex-col items-center justify-center py-20 gap-3">
+            <Loader2 className="w-8 h-8 animate-spin text-slate-950" />
+            <p className="text-slate-400 text-xs font-medium uppercase tracking-widest">Chargement...</p>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="text-center py-20 border-2 border-dashed border-slate-100 rounded-3xl bg-slate-50/50">
-            <Folder className="w-12 h-12 mx-auto text-slate-200 mb-4" />
-            <p className="text-slate-500 font-medium">Aucune catégorie trouvée.</p>
-          </div>
+          <div className="flex flex-col items-center justify-center py-32 opacity-20"><FolderOpen className="w-16 h-16" /></div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 pb-4">
             {filtered.map((cat) => (
-              <div
-                key={cat.id}
-                onClick={() => navigate(`/categories/${cat.id}`)}
-                className="group relative bg-white hover:bg-slate-50 border border-slate-100 hover:border-slate-200 rounded-2xl p-5 transition-all cursor-pointer flex flex-col items-center justify-center text-center gap-3 shadow-sm hover:shadow-md"
+              <Card 
+                key={cat.id} 
+                onClick={() => navigate(`/categories/${cat.id}`)} 
+                className="group relative flex flex-col items-center p-4 transition-all hover:shadow-md hover:border-slate-300 cursor-pointer border-slate-100 bg-white active:scale-95"
               >
                 {isAdmin && (
-                  <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                  <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full hover:bg-white shadow-sm">
-                          <MoreVertical className="w-4 h-4 text-slate-600" />
-                        </Button>
+                      <DropdownMenuTrigger asChild onClick={e => e.stopPropagation()}>
+                        <Button variant="ghost" size="icon" className="h-7 w-7"><MoreVertical className="w-4 h-4" /></Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="rounded-xl shadow-xl border-slate-100">
-                        <DropdownMenuItem className="gap-2 py-2" onClick={(e) => handleEditClick(e, cat)}>
-                          <Edit2 className="w-3.5 h-3.5" /> Modifier
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          className="gap-2 py-2 text-red-600 focus:text-red-600"
-                          onClick={(e) => handleDelete(e, cat.id)}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" /> Supprimer
-                        </DropdownMenuItem>
+                      <DropdownMenuContent align="end" className="w-40 rounded-xl">
+                        <DropdownMenuItem onClick={e => openEditModal(e, cat)}><Edit2 className="w-3.5 h-3.5 mr-2" /> Modifier</DropdownMenuItem>
+                        <DropdownMenuItem className="text-red-600 focus:bg-red-50" onClick={e => handleDelete(e, cat.id)}><Trash2 className="w-3.5 h-3.5 mr-2" /> Supprimer</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
                 )}
 
-                <div className="relative transform transition-transform group-hover:scale-110 duration-300">
-                  <img src="/png/folder.png" alt="Dossier" className="w-20 h-20 object-contain drop-shadow-sm" />
-                  {getActiveCount(cat) > 0 && (
-                     <Badge className="absolute -bottom-1 -right-1 px-2 h-6 min-w-[1.5rem] text-[11px] font-bold flex items-center justify-center bg-slate-900 text-white rounded-lg shadow-lg border-2 border-white">
-                      {getActiveCount(cat)}
-                     </Badge>
-                  )}
+                <div className="relative mb-3 pt-2">
+                  <img src="/png/folder.png" className="w-16 h-16 object-contain group-hover:scale-110 transition-transform duration-300" alt="folder" />
+                  <div className={cn("absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-white shadow-sm", cat.color || "bg-slate-400")} />
                 </div>
 
-                <div className="w-full space-y-1">
-                  <div className="flex items-center justify-center gap-2">
-                    <div className={cn("w-2 h-2 rounded-full shrink-0 shadow-inner", cat.color || "bg-slate-900")} />
-                    <span className="text-sm font-bold truncate text-slate-900 uppercase tracking-tight">
-                      {cat.name}
-                    </span>
-                  </div>
-                  {cat.description && (
-                    <p className="text-[10px] text-slate-400 truncate px-2 leading-tight">
-                      {cat.description}
-                    </p>
-                  )}
+                <div className="text-center w-full">
+                  {/* Badge "Éléments" supprimé ici */}
+                  <h3 className="text-[11px] font-bold uppercase truncate px-1 text-slate-700 group-hover:text-slate-950 transition-colors tracking-tight">{cat.name}</h3>
                 </div>
-              </div>
+              </Card>
             ))}
           </div>
         )}
       </div>
 
-      {/* Edit Dialog */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="rounded-3xl border-none shadow-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold">Modifier la catégorie</DialogTitle>
-          </DialogHeader>
+        <DialogContent className="sm:max-w-md p-0 overflow-hidden rounded-xl border-none shadow-2xl">
+          <div className="bg-slate-950 p-6 text-white text-lg font-bold uppercase flex items-center gap-2">
+             <Edit2 className="w-5 h-5" /> Modifier Dossier
+          </div>
           {editCat && (
-            <div className="space-y-5 py-4">
-              <div className="space-y-2">
-                <label className="text-[11px] font-bold text-slate-400 uppercase ml-1">Nom</label>
-                <Input
-                  className="h-11 rounded-xl bg-slate-50 border-none focus-visible:ring-1 focus-visible:ring-slate-950"
-                  value={editCat.name}
-                  onChange={(e) => setEditCat({ ...editCat, name: e.target.value })}
-                />
+            <div className="p-6 space-y-4 bg-white">
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase text-slate-400">Nom</label>
+                <Input value={editCat.name} onChange={e => setEditCat({...editCat, name: e.target.value})} className="bg-slate-50 border-none h-11 font-bold text-slate-700" />
               </div>
-              <div className="space-y-2">
-                <label className="text-[11px] font-bold text-slate-400 uppercase ml-1">Couleur</label>
-                <ColorPicker
-                  selectedColor={editCat.color}
-                  onSelect={(color) => setEditCat({ ...editCat, color })}
-                />
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase text-slate-400">Couleur</label>
+                <div className="flex flex-wrap gap-2.5 py-2">
+                  {PRESET_COLORS.map(color => (
+                    <button key={color} type="button" onClick={() => setEditCat({...editCat, color})} className={cn("w-7 h-7 rounded-md transition-all flex items-center justify-center hover:scale-110", color, editCat.color === color ? "ring-2 ring-offset-2 ring-slate-400 scale-110 shadow-sm" : "opacity-70")}>
+                      {editCat.color === color && <Check className="w-3.5 h-3.5 text-white" />}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="space-y-2">
-                <label className="text-[11px] font-bold text-slate-400 uppercase ml-1">Description</label>
-                <Input
-                  className="h-11 rounded-xl bg-slate-50 border-none focus-visible:ring-1 focus-visible:ring-slate-950"
-                  value={editCat.description}
-                  onChange={(e) => setEditCat({ ...editCat, description: e.target.value })}
-                />
+              <div className="flex gap-2 pt-2">
+                <Button variant="outline" onClick={() => setIsEditOpen(false)} className="flex-1 h-11 border-slate-200">Annuler</Button>
+                <Button onClick={handleUpdateCategory} className="flex-1 h-11 bg-slate-950 hover:bg-black text-white font-bold text-xs uppercase">Mettre à jour</Button>
               </div>
             </div>
           )}
-          <DialogFooter className="gap-2">
-            <Button variant="ghost" className="rounded-xl" onClick={() => setIsEditOpen(false)}>Annuler</Button>
-            <Button className="bg-slate-900 hover:bg-black text-white px-8 rounded-xl" onClick={handleUpdateCategory}>Mettre à jour</Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

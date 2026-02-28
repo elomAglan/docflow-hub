@@ -1,22 +1,12 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-
 import {
-  Search,
-  MoreVertical,
-  RefreshCcw,
-  Trash2,
-  Loader2,
-  X,
-  AlertTriangle,
-  ArrowLeft,
-  ArrowUpDown,
-  FileText,
-  History
+  Search, MoreVertical, Trash2, Loader2, X, 
+  RotateCcw, History, Calendar, ArrowLeft, 
+  AlertCircle, ShieldAlert, Tag, Type
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
@@ -24,27 +14,17 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
+  DropdownMenuSeparator
 } from "@/components/ui/dropdown-menu";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 import { documentService, Document } from "@/services/document.service";
 import { authService } from "@/services/authService";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
-/* -------------------- Helpers -------------------- */
-
+/* --- Helpers --- */
 const formatFileSize = (bytes?: number) => {
   if (!bytes) return "0 B";
   const i = Math.floor(Math.log(bytes) / Math.log(1024));
@@ -53,298 +33,221 @@ const formatFileSize = (bytes?: number) => {
 
 const getFileIcon = (filename: string) => {
   const ext = filename?.split('.').pop()?.toLowerCase() || '';
-  if (ext === 'pdf') return '/png/pdf.png';
-  if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return '/png/image.png';
-  if (['doc', 'docx'].includes(ext)) return '/png/word.png';
-  if (['xls', 'xlsx', 'csv'].includes(ext)) return '/png/excel.png';
-  return '/png/file.png';
+  const icons: Record<string, string> = {
+    pdf: '/png/pdf.png',
+    jpg: '/png/image.png', jpeg: '/png/image.png', png: '/png/image.png',
+    doc: '/png/word.png', docx: '/png/word.png',
+    xls: '/png/excel.png', xlsx: '/png/excel.png', csv: '/png/excel.png'
+  };
+  return icons[ext] || '/png/file.png';
 };
-
-/* -------------------- Component -------------------- */
 
 export default function Archives() {
   const navigate = useNavigate();
   const isAdmin = authService.isAdmin();
+  const token = localStorage.getItem("token") || "";
 
-  /* State */
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [date, setDate] = useState("");
-  const [sort, setSort] = useState<"asc" | "desc">("desc");
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [filters, setFilters] = useState({ search: "", date: "" });
 
-  const [confirm, setConfirm] = useState<{
-    open: boolean;
-    title: string;
-    description: string;
-    actionText: string;
-    variant: "default" | "destructive";
-    onConfirm: () => Promise<void>;
-  }>({
-    open: false,
-    title: "",
-    description: "",
-    actionText: "",
-    variant: "default",
-    onConfirm: async () => {},
+  // Modales (Style PrivateSpace)
+  const [deleteModal, setDeleteModal] = useState<{ open: boolean; id: string | null; bulk: boolean }>({
+    open: false, id: null, bulk: false
   });
 
-  /* Fetch */
+  const [preview, setPreview] = useState<{
+    doc: Document | null;
+    loading: boolean;
+  }>({ doc: null, loading: false });
+
+  /* ======================= DATA ======================= */
+
   const loadArchives = useCallback(async () => {
     try {
       setLoading(true);
       const data = await documentService.findArchived();
-      setDocuments(data);
-      setSelected([]);
+      setDocuments(data || []);
+      setSelectedIds(new Set());
     } catch {
-      toast.error("Impossible de charger les archives");
+      toast.error("Erreur de chargement");
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    loadArchives();
-  }, [loadArchives]);
+  useEffect(() => { loadArchives(); }, [loadArchives]);
 
-  /* Filters */
   const filteredDocs = useMemo(() => {
-    return documents
-      .filter((d) => {
-        const q = search.toLowerCase();
-        const matchSearch =
-          !q ||
-          d.originalName?.toLowerCase().includes(q) ||
-          d.tags?.some((t) => t.toLowerCase().includes(q));
-
-        const docDate = d.updatedAt?.split("T")[0];
-        return matchSearch && (!date || docDate === date);
-      })
-      .sort((a, b) => {
-        const da = new Date(a.updatedAt || a.createdAt).getTime();
-        const db = new Date(b.updatedAt || b.createdAt).getTime();
-        return sort === "desc" ? db - da : da - db;
-      });
-  }, [documents, search, date, sort]);
-
-  /* Actions */
-  const confirmAction = (config: Omit<typeof confirm, "open">) =>
-    setConfirm({ ...config, open: true });
-
-  const restoreDocs = (ids: string[]) =>
-    confirmAction({
-      title: "Restaurer les documents",
-      description: `Voulez-vous restaurer ${ids.length} document(s) vers la bibliothèque active ?`,
-      actionText: "Restaurer",
-      variant: "default",
-      onConfirm: async () => {
-        await Promise.all(ids.map(documentService.restoreArchive));
-        toast.success("Documents restaurés");
-        loadArchives();
-      },
+    return documents.filter((doc) => {
+      const matchesSearch = !filters.search || doc.originalName?.toLowerCase().includes(filters.search.toLowerCase());
+      const matchesDate = !filters.date || doc.updatedAt?.split("T")[0] === filters.date;
+      return matchesSearch && matchesDate;
     });
+  }, [documents, filters]);
 
-  const deleteDocs = (ids: string[]) =>
-    confirmAction({
-      title: "Suppression définitive",
-      description: "Cette action est irréversible. Les fichiers seront définitivement effacés du serveur.",
-      actionText: "Supprimer définitivement",
-      variant: "destructive",
-      onConfirm: async () => {
-        await Promise.all(ids.map(documentService.permanentDelete));
-        toast.success("Documents supprimés");
-        loadArchives();
-      },
-    });
+  /* ======================= ACTIONS ======================= */
+
+  const handleRestore = async (ids: string[]) => {
+    try {
+      await Promise.all(ids.map(id => documentService.restoreArchive(id)));
+      toast.success("Documents restaurés");
+      loadArchives();
+    } catch { toast.error("Erreur lors de la restauration"); }
+  };
+
+  const handleDelete = async () => {
+    const ids = deleteModal.bulk ? Array.from(selectedIds) : (deleteModal.id ? [deleteModal.id] : []);
+    try {
+      await Promise.all(ids.map(id => documentService.permanentDelete(id)));
+      toast.success("Supprimé définitivement");
+      loadArchives();
+      setSelectedIds(new Set());
+      setDeleteModal({ open: false, id: null, bulk: false });
+    } catch { toast.error("Erreur de suppression"); }
+  };
 
   return (
-    <div className="p-6 space-y-8 max-w-7xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-700">
+    <div className="p-6 max-w-7xl mx-auto flex flex-col h-screen bg-white">
       
-      {/* Header */}
-      <div className="flex flex-col gap-6">
-        <Button 
-          variant="ghost" 
-          size="sm" 
-          onClick={() => navigate("/documents")} 
-          className="w-fit hover:bg-slate-100 rounded-xl px-4 text-slate-500 font-bold uppercase text-[10px] tracking-widest"
-        >
-          <ArrowLeft className="w-3 h-3 mr-2" /> Retour Documents
-        </Button>
-
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-5">
-            <div className="w-2 h-16 rounded-full bg-slate-900" />
-            <div>
-              <h1 className="text-4xl font-black tracking-tighter text-slate-900 uppercase leading-none">
-                Archives
-              </h1>
-              <div className="flex items-center gap-4 mt-2">
-                <Badge variant="secondary" className="bg-slate-100 text-slate-500 border-none rounded-lg px-2 py-0.5 text-[10px] font-bold">
-                  {documents.length} FICHIERS ARCHIVÉS
-                </Badge>
-                <p className="text-slate-400 text-sm font-medium italic">Zone de stockage sécurisée</p>
-              </div>
-            </div>
+      {/* HEADER (Style PrivateSpace) */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <Button 
+                variant="ghost" 
+                size="sm" 
+                onClick={() => navigate("/documents")} 
+                className="p-0 h-auto hover:bg-transparent text-slate-400 font-bold text-[10px] tracking-widest uppercase"
+            >
+                <ArrowLeft className="w-3 h-3 mr-1" /> Retour
+            </Button>
           </div>
+          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-3">
+            Archives <History className="w-6 h-6 text-slate-300" />
+          </h1>
+          <p className="text-slate-500 text-sm italic">Espace de stockage hors-ligne sécurisé</p>
         </div>
       </div>
 
-      {/* Toolbar - Styling dynamic selection */}
-      <Card className={cn(
-        "border-slate-100 shadow-xl transition-all duration-300 rounded-[2rem] overflow-hidden",
-        selected.length > 0 ? "ring-2 ring-slate-900 border-transparent" : "bg-white/80"
-      )}>
-        <CardContent className="p-4 flex flex-wrap gap-4 items-center justify-between">
-          <div className="flex gap-3 flex-1 max-w-2xl">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <Input
-                className="pl-9 bg-slate-50 border-none h-11 rounded-xl focus-visible:ring-slate-900"
-                placeholder="Rechercher dans les archives..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
+      {/* TOOLBAR (Style PrivateSpace) */}
+      <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 mb-6 space-y-4 shadow-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="relative lg:col-span-2">
+            <Search className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
+            <Input 
+              placeholder="RECHERCHER DANS LES ARCHIVES..." 
+              className="pl-9 bg-white border-slate-200 focus-visible:ring-slate-900 font-bold text-xs" 
+              value={filters.search} 
+              onChange={(e) => setFilters({...filters, search: e.target.value})} 
+            />
+          </div>
+          <div className="relative">
+            <Calendar className="absolute left-3 top-3 w-4 h-4 text-slate-400 pointer-events-none" />
             <Input 
               type="date" 
-              className="w-44 bg-slate-50 border-none h-11 rounded-xl focus-visible:ring-slate-900" 
-              value={date} 
-              onChange={(e) => setDate(e.target.value)} 
+              className="pl-9 bg-white border-slate-200 font-bold text-xs" 
+              value={filters.date} 
+              onChange={(e) => setFilters({...filters, date: e.target.value})} 
             />
-            <Button 
-              variant="outline" 
-              size="icon" 
-              className="h-11 w-11 rounded-xl border-slate-100"
-              onClick={() => setSort(sort === "asc" ? "desc" : "asc")}
-            >
-              <ArrowUpDown className={cn("w-4 h-4 transition-transform", sort === "asc" && "rotate-180")} />
-            </Button>
           </div>
-
-          {selected.length > 0 && (
-            <div className="flex items-center gap-2 bg-slate-900 text-white p-1.5 rounded-2xl animate-in zoom-in duration-200">
-              <span className="text-[10px] font-black px-3 uppercase tracking-widest">{selected.length} Sélectionnés</span>
-              <div className="h-4 w-px bg-white/20 mx-1" />
-              <Button size="sm" variant="ghost" className="text-white hover:bg-white/10 rounded-xl font-bold text-[10px] uppercase" onClick={() => restoreDocs(selected)}>
-                <RefreshCcw className="w-3.5 h-3.5 mr-2" /> Restaurer
-              </Button>
-              {isAdmin && (
-                <Button size="sm" variant="ghost" className="text-red-400 hover:bg-red-500/10 rounded-xl font-bold text-[10px] uppercase" onClick={() => deleteDocs(selected)}>
-                  <Trash2 className="w-3.5 h-3.5 mr-2" /> Supprimer
+          <Button variant="outline" className="rounded-xl border-slate-200 text-[10px] font-black tracking-widest" onClick={() => setFilters({ search: "", date: "" })}>
+            <RotateCcw className="w-3.5 h-3.5 mr-2" /> RÉINITIALISER
+          </Button>
+        </div>
+        
+        {selectedIds.size > 0 && (
+          <div className="flex items-center gap-3 bg-slate-900 p-2 px-4 rounded-xl animate-in slide-in-from-top-2">
+            <span className="text-[10px] font-black text-white uppercase tracking-widest">{selectedIds.size} sélectionné(s)</span>
+            <div className="flex-1" />
+            <Button size="sm" variant="ghost" className="text-white hover:bg-white/10 text-[10px] font-black tracking-widest" onClick={() => handleRestore(Array.from(selectedIds))}>
+                RESTAURER
+            </Button>
+            {isAdmin && (
+                <Button size="sm" variant="destructive" onClick={() => setDeleteModal({ open: true, id: null, bulk: true })} className="bg-red-500 hover:bg-red-600 text-[10px] font-black tracking-widest">
+                SUPPRIMER DÉFINITIVEMENT
                 </Button>
-              )}
-              <Button size="icon" variant="ghost" className="text-white hover:bg-white/10 rounded-xl h-8 w-8" onClick={() => setSelected([])}>
-                <X className="w-4 h-4" />
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            )}
+            <Button size="icon" variant="ghost" className="text-slate-400 hover:text-white" onClick={() => setSelectedIds(new Set())}><X className="w-4 h-4" /></Button>
+          </div>
+        )}
+      </div>
 
-      {/* Table Section */}
-      <div className="bg-white rounded-[2rem] border border-slate-100 shadow-xl shadow-slate-200/50 overflow-hidden min-h-[400px]">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50/50 border-b border-slate-100">
-            <tr>
-              <th className="p-6 w-12">
-                <Checkbox
-                  checked={selected.length === filteredDocs.length && filteredDocs.length > 0}
-                  onCheckedChange={() =>
-                    setSelected(
-                      selected.length === filteredDocs.length ? [] : filteredDocs.map((d) => d.id)
-                    )
-                  }
-                  className="rounded-md border-slate-300 data-[state=checked]:bg-slate-900 data-[state=checked]:border-slate-900"
-                />
-              </th>
-              <th className="text-left font-bold text-slate-400 uppercase text-[10px] tracking-widest p-4">Document</th>
-              <th className="text-center font-bold text-slate-400 uppercase text-[10px] tracking-widest p-4">Catégorie</th>
-              <th className="text-center font-bold text-slate-400 uppercase text-[10px] tracking-widest p-4">Taille</th>
-              <th className="text-center font-bold text-slate-400 uppercase text-[10px] tracking-widest p-4">Archivé le</th>
-              <th className="text-right font-bold text-slate-400 uppercase text-[10px] tracking-widest p-4 pr-10">Actions</th>
-            </tr>
-          </thead>
-
-          <tbody className="divide-y divide-slate-50">
-            {loading ? (
+      {/* TABLEAU (Style PrivateSpace) */}
+      <div className="flex-1 border border-slate-200 rounded-2xl overflow-hidden flex flex-col shadow-sm">
+        <div className="overflow-auto flex-1">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 text-slate-500">
               <tr>
-                <td colSpan={6} className="py-32 text-center">
-                  <div className="flex flex-col items-center gap-3">
-                    <Loader2 className="w-8 h-8 animate-spin text-slate-900" />
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Synchronisation...</p>
-                  </div>
-                </td>
+                <th className="p-4 w-12 text-center">
+                  <Checkbox 
+                    checked={filteredDocs.length > 0 && selectedIds.size === filteredDocs.length} 
+                    onCheckedChange={(checked) => setSelectedIds(checked ? new Set(filteredDocs.map(d => d.id)) : new Set())} 
+                  />
+                </th>
+                <th className="p-4 text-left text-[10px] font-black uppercase tracking-widest">Fichier</th>
+                <th className="p-4 text-center text-[10px] font-black uppercase tracking-widest hidden md:table-cell">Details</th>
+                <th className="p-4 text-center text-[10px] font-black uppercase tracking-widest">Date d'archive</th>
+                <th className="p-4 text-right pr-6 text-[10px] font-black uppercase tracking-widest">Actions</th>
               </tr>
-            ) : filteredDocs.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="py-40 text-center">
-                  <div className="flex flex-col items-center gap-3 opacity-20 grayscale">
-                    <History className="w-12 h-12" />
-                    <p className="font-black text-xl uppercase tracking-tighter">Archive vide</p>
-                  </div>
-                </td>
-              </tr>
-            ) : (
-              filteredDocs.map((doc) => (
-                <tr 
-                  key={doc.id} 
-                  className={cn(
-                    "group transition-all hover:bg-slate-50/50",
-                    selected.includes(doc.id) && "bg-slate-50"
-                  )}
-                >
-                  <td className="p-6 text-center">
-                    <Checkbox
-                      checked={selected.includes(doc.id)}
-                      onCheckedChange={() =>
-                        setSelected((p) =>
-                          p.includes(doc.id) ? p.filter((i) => i !== doc.id) : [...p, doc.id]
-                        )
-                      }
-                      className="rounded-md border-slate-300 data-[state=checked]:bg-slate-900 data-[state=checked]:border-slate-900"
-                    />
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr><td colSpan={5} className="py-24 text-center"><Loader2 className="animate-spin mx-auto text-slate-900 w-8 h-8" /></td></tr>
+              ) : filteredDocs.length === 0 ? (
+                <tr>
+                    <td colSpan={5} className="py-32 text-center">
+                        <History className="w-12 h-12 mx-auto text-slate-200 mb-4" />
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Aucun document dans la corbeille</p>
+                    </td>
+                </tr>
+              ) : filteredDocs.map((doc) => (
+                <tr key={doc.id} className={cn("group hover:bg-slate-50 transition-colors", selectedIds.has(doc.id) && "bg-slate-50/80")}>
+                  <td className="p-4 text-center">
+                    <Checkbox checked={selectedIds.has(doc.id)} onCheckedChange={() => {
+                      const newSet = new Set(selectedIds);
+                      newSet.has(doc.id) ? newSet.delete(doc.id) : newSet.add(doc.id);
+                      setSelectedIds(newSet);
+                    }} />
                   </td>
-                  <td className="p-4">
-                    <div className="flex items-center gap-4">
-                      <img src={getFileIcon(doc.originalName)} className="w-9 h-9 object-contain grayscale opacity-60 group-hover:opacity-100 group-hover:grayscale-0 transition-all" alt="" />
-                      <div className="flex flex-col">
-                        <span className="font-bold text-slate-900 uppercase tracking-tight truncate max-w-[240px]">
-                          {doc.originalName}
-                        </span>
-                        <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest flex items-center gap-1">
-                          ID: {doc.id.substring(0, 8)}
-                        </span>
+                  <td className="p-4 cursor-pointer" onClick={() => setPreview({ doc, loading: false })}>
+                    <div className="flex items-center gap-3">
+                      <img src={getFileIcon(doc.originalName)} className="w-8 h-8 object-contain opacity-80 group-hover:opacity-100 transition-opacity" />
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-bold text-slate-900 truncate max-w-[250px] uppercase text-xs">{doc.originalName}</span>
+                        <span className="text-[9px] text-slate-400 font-bold tracking-tighter uppercase">ID: {doc.id.slice(0, 8)}</span>
                       </div>
                     </div>
                   </td>
+                  <td className="p-4 text-center hidden md:table-cell">
+                    <div className="flex flex-col gap-1 items-center">
+                        <Badge variant="outline" className="rounded-md font-bold text-[9px] text-slate-400 uppercase tracking-widest bg-white">
+                            {doc.category?.name || "NON CLASSÉ"}
+                        </Badge>
+                        <span className="text-[10px] text-slate-400 font-bold">{formatFileSize(doc.size)}</span>
+                    </div>
+                  </td>
                   <td className="p-4 text-center">
-                    <Badge variant="outline" className="border-slate-200 text-slate-400 rounded-lg text-[9px] font-bold uppercase">
-                      {doc.category?.name || "Sans catégorie"}
-                    </Badge>
+                    <span className="text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-1 rounded text-xs">
+                        {new Date(doc.updatedAt || "").toLocaleDateString()}
+                    </span>
                   </td>
-                  <td className="p-4 text-center font-bold text-slate-500 text-xs">
-                    {formatFileSize(doc.size)}
-                  </td>
-                  <td className="p-4 text-center text-slate-400 text-xs font-medium">
-                    {new Date(doc.updatedAt || "").toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
-                  </td>
-                  <td className="p-4 text-right pr-10">
+                  <td className="p-4 text-right pr-6">
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button size="icon" variant="ghost" className="rounded-xl hover:bg-white hover:shadow-md">
-                          <MoreVertical className="w-4 h-4 text-slate-400" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="rounded-2xl border-slate-100 shadow-xl p-2">
-                        <DropdownMenuItem className="rounded-xl gap-3 font-bold text-xs uppercase py-2.5" onClick={() => restoreDocs([doc.id])}>
-                          <RefreshCcw className="w-4 h-4 text-slate-900" /> Restaurer
+                      <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="rounded-xl"><MoreVertical className="w-4 h-4" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-56 shadow-2xl rounded-2xl p-2 border-slate-100">
+                        <DropdownMenuItem className="rounded-xl font-bold text-xs gap-2 py-3" onClick={() => handleRestore([doc.id])}>
+                            <RotateCcw className="w-4 h-4 text-slate-400" /> RESTAURER
+                        </DropdownMenuItem>
+                        <DropdownMenuItem className="rounded-xl font-bold text-xs gap-2 py-3" onClick={() => setPreview({ doc, loading: false })}>
+                            <AlertCircle className="w-4 h-4 text-slate-400" /> VOIR LES INFOS
                         </DropdownMenuItem>
                         {isAdmin && (
                           <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem className="rounded-xl gap-3 font-bold text-xs uppercase py-2.5 text-red-600 focus:bg-red-50" onClick={() => deleteDocs([doc.id])}>
-                              <Trash2 className="w-4 h-4" /> Supprimer définitivement
+                            <DropdownMenuSeparator className="my-2" />
+                            <DropdownMenuItem onClick={() => setDeleteModal({ open: true, id: doc.id, bulk: false })} className="rounded-xl font-bold text-xs gap-2 py-3 text-red-600 focus:bg-red-50 focus:text-red-700">
+                                <Trash2 className="w-4 h-4" /> SUPPRIMER DÉFINITIVEMENT
                             </DropdownMenuItem>
                           </>
                         )}
@@ -352,42 +255,66 @@ export default function Archives() {
                     </DropdownMenu>
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {/* Confirmation modal */}
-      <AlertDialog open={confirm.open} onOpenChange={(v) => setConfirm((p) => ({ ...p, open: v }))}>
-        <AlertDialogContent className="rounded-[2.5rem] border-none shadow-2xl p-8">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-2xl font-black uppercase tracking-tighter flex items-center gap-3">
-              {confirm.variant === "destructive" ? (
-                <div className="p-3 bg-red-50 rounded-2xl"><AlertTriangle className="text-red-600 w-6 h-6" /></div>
-              ) : (
-                <div className="p-3 bg-slate-50 rounded-2xl"><RefreshCcw className="text-slate-900 w-6 h-6" /></div>
-              )}
-              {confirm.title}
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-slate-500 font-medium pt-2">
-              {confirm.description}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="gap-3 mt-6">
-            <AlertDialogCancel className="rounded-2xl border-slate-100 font-bold uppercase text-xs">Annuler</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirm.onConfirm}
-              className={cn(
-                "rounded-2xl font-bold uppercase text-xs px-8 h-11 transition-all",
-                confirm.variant === "destructive" ? "bg-red-600 hover:bg-red-700" : "bg-slate-900 hover:bg-black"
-              )}
-            >
-              {confirm.actionText}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* MODAL INFOS (Style PrivateSpace Preview) */}
+      {preview.doc && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95">
+            <div className="bg-slate-900 p-8 text-white flex flex-col items-center text-center relative">
+                <Button variant="ghost" size="icon" className="absolute top-4 right-4 text-white/50 hover:text-white" onClick={() => setPreview({ doc: null, loading: false })}><X /></Button>
+                <div className="w-20 h-20 bg-white/10 rounded-[2rem] flex items-center justify-center mb-4 backdrop-blur-md">
+                    <img src={getFileIcon(preview.doc.originalName)} className="w-10 h-10" />
+                </div>
+                <h3 className="font-black text-xl uppercase tracking-tight truncate w-full px-4">{preview.doc.originalName}</h3>
+                <p className="text-[10px] font-black text-white/40 uppercase tracking-[0.3em] mt-2">DÉTAILS DU FICHIER</p>
+            </div>
+            
+            <div className="p-8 space-y-6 bg-white">
+                <div className="grid grid-cols-2 gap-6">
+                    <div>
+                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2 mb-2"><Tag className="w-3 h-3" /> Catégorie</label>
+                        <p className="font-bold text-slate-900 text-sm">{preview.doc.category?.name || "Non défini"}</p>
+                    </div>
+                    <div>
+                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2 mb-2"><Type className="w-3 h-3" /> Taille</label>
+                        <p className="font-bold text-slate-900 text-sm">{formatFileSize(preview.doc.size)}</p>
+                    </div>
+                    <div className="col-span-2 border-t pt-4">
+                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2 mb-2"><Calendar className="w-3 h-3" /> Archivé le</label>
+                        <p className="font-bold text-slate-900 text-sm">{new Date(preview.doc.updatedAt || "").toLocaleString()}</p>
+                    </div>
+                </div>
+
+                <div className="pt-4 flex gap-3">
+                    <Button className="flex-1 bg-slate-900 hover:bg-black text-white rounded-2xl h-14 font-black text-[11px] tracking-widest" onClick={() => { handleRestore([preview.doc!.id]); setPreview({ doc: null, loading: false }); }}>
+                        RESTAURER LE FICHIER
+                    </Button>
+                </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE MODAL (Style PrivateSpace) */}
+      <Dialog open={deleteModal.open} onOpenChange={(o) => setDeleteModal(p => ({...p, open: o}))}>
+        <DialogContent className="rounded-[2.5rem] max-w-xs p-0 overflow-hidden border-none shadow-2xl">
+          <div className="bg-red-600 p-8 text-center text-white flex flex-col items-center">
+            <div className="w-16 h-16 bg-white/20 rounded-3xl flex items-center justify-center mb-4"><ShieldAlert className="w-8 h-8" /></div>
+            <h3 className="font-black text-xl uppercase tracking-tighter">Supprimer ?</h3>
+            <p className="text-red-100 text-[10px] font-bold mt-2 uppercase tracking-widest">Action irréversible</p>
+          </div>
+          <div className="p-6 bg-white flex flex-col gap-2">
+            <Button variant="ghost" className="h-12 rounded-xl font-bold text-slate-500" onClick={() => setDeleteModal({ open: false, id: null, bulk: false })}>ANNULER</Button>
+            <Button variant="destructive" className="h-12 bg-red-600 rounded-xl font-black text-xs tracking-widest" onClick={handleDelete}>SUPPRIMER À JAMAIS</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
     </div>
   );
 }
