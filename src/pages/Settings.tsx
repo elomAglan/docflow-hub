@@ -210,7 +210,7 @@ export default function Settings() {
         className="h-12 bg-slate-50 border-none rounded-xl focus-visible:ring-1 focus-visible:ring-slate-200"
       />
     </div>
-  </div>     
+  </div>    
 </Card>
 
           {/* Carte Localisation */}
