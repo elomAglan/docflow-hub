@@ -22,6 +22,7 @@ export interface Company {
   isActive: boolean;
   usersCount: number;
   storageUsed: number;
+  users?: any[];
 }
 
 export interface Admin {
