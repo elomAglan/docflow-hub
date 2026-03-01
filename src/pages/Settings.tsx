@@ -212,7 +212,7 @@ export default function Settings() {
     </div>
   </div>
 </Card>
-              
+            
           {/* Carte Localisation */}
           <Card className="p-8 border-none shadow-sm rounded-2xl bg-white">
             <div className="flex items-center gap-4 mb-8">
