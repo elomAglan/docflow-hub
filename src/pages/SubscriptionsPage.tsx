@@ -1,95 +1,89 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import { subscriptionsService } from "../services/subscriptions.service";
 import { Company } from "../types/company";
 import { Plan } from "../types/plan";
 import toast, { Toaster } from "react-hot-toast";
 import { 
-  MoreVertical, RefreshCw, ArrowUpCircle, ArrowDownCircle, 
-  Lock, Unlock, Search 
+  RefreshCw, ArrowUpCircle, ArrowDownCircle, 
+  Lock, Unlock, Search, X, Settings2, Building2
 } from "lucide-react";
 
-// --- Sous-composant Menu d'actions ---
-const ActionMenu: React.FC<{
-  company: Company;
-  onRenew: () => void;
-  onUpgrade: () => void;
-  onDowngrade: () => void;
-  onToggle: () => void;
-}> = ({ company, onRenew, onUpgrade, onDowngrade, onToggle }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setIsOpen(false);
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const actionClasses = "flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors";
-
+// --- Composant Modal de Confirmation ---
+const ConfirmModal: React.FC<any> = ({ isOpen, onClose, onConfirm, title, message, loading }) => {
+  if (!isOpen) return null;
   return (
-    <div ref={menuRef} className="relative inline-block text-left">
-      <button 
-        onClick={() => setIsOpen(!isOpen)}
-        className="p-2 hover:bg-gray-100 rounded-full transition-colors focus:outline-none"
-      >
-        <MoreVertical className="w-5 h-5 text-gray-500" />
-      </button>
-
-      {isOpen && (
-        <div 
-          className="absolute right-0 z-50 mt-2 w-48 origin-top-right rounded-md bg-white shadow-xl ring-1 ring-black ring-opacity-5 focus:outline-none border border-gray-100"
-          style={{ top: '100%' }}
-        >
-          <div className="py-1">
-            <button onClick={() => { onRenew(); setIsOpen(false); }} className={actionClasses}>
-              <RefreshCw className="w-4 h-4 mr-2 text-blue-500" /> Renouveler
-            </button>
-            <button onClick={() => { onUpgrade(); setIsOpen(false); }} className={actionClasses}>
-              <ArrowUpCircle className="w-4 h-4 mr-2 text-green-500" /> Upgrade
-            </button>
-            <button onClick={() => { onDowngrade(); setIsOpen(false); }} className={actionClasses}>
-              <ArrowDownCircle className="w-4 h-4 mr-2 text-orange-500" /> Downgrade
-            </button>
-            <div className="border-t border-gray-100 my-1"></div>
-            <button onClick={() => { onToggle(); setIsOpen(false); }} className={`${actionClasses} ${company.isActive ? 'text-red-600' : 'text-green-600'}`}>
-              {company.isActive ? (
-                <><Lock className="w-4 h-4 mr-2" /> Bloquer</>
-              ) : (
-                <><Unlock className="w-4 h-4 mr-2" /> Activer</>
-              )}
-            </button>
-          </div>
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 text-slate-900">
+      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-8 transform animate-in fade-in zoom-in duration-200">
+        <h3 className="text-2xl font-black mb-2">{title}</h3>
+        <p className="text-slate-500 mb-8">{message}</p>
+        <div className="flex justify-end gap-3">
+          <button disabled={loading} onClick={onClose} className="px-5 py-2.5 text-slate-500 hover:bg-slate-100 rounded-xl font-bold transition-colors">
+            Annuler
+          </button>
+          <button disabled={loading} onClick={onConfirm} className="px-8 py-2.5 bg-slate-900 hover:bg-black text-white rounded-xl font-black transition-all shadow-lg active:scale-95 disabled:opacity-50">
+            {loading ? "Chargement..." : "Confirmer"}
+          </button>
         </div>
-      )}
+      </div>
     </div>
   );
 };
 
-// --- Composant Modal ---
-const Modal: React.FC<any> = ({ isOpen, onClose, onConfirm, title, message, loading }) => {
-  if (!isOpen) return null;
+// --- Modal d'Actions Principale (Remplace le Dropdown) ---
+const ActionsPanel: React.FC<{
+  company: Company | null;
+  isOpen: boolean;
+  onClose: () => void;
+  actions: {
+    onRenew: (id: string) => void;
+    onToggle: (c: Company) => void;
+    onPlan: (c: Company, type: 'upgrade' | 'downgrade') => void;
+  }
+}> = ({ company, isOpen, onClose, actions }) => {
+  if (!isOpen || !company) return null;
+
+  const btnClass = "flex items-center gap-4 w-full p-4 rounded-2xl border-2 border-slate-50 hover:border-slate-200 hover:bg-slate-50 transition-all group";
+
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 text-slate-900">
-      <div className="w-full max-w-md bg-white rounded-xl shadow-2xl p-6 transform transition-all">
-        <h3 className="text-xl font-bold mb-2">{title}</h3>
-        <p className="text-gray-600 mb-6">{message}</p>
-        <div className="flex justify-end gap-3">
-          <button 
-            disabled={loading} 
-            onClick={onClose}
-            className="px-4 py-2 text-gray-500 hover:bg-gray-100 rounded-lg font-medium transition-colors"
-          >
-            Annuler
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+      <div className="w-full max-w-lg bg-white rounded-[2.5rem] shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 duration-300">
+        <div className="p-8 border-b border-slate-50 flex justify-between items-start">
+          <div>
+            <span className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-600">Actions Entreprise</span>
+            <h3 className="text-2xl font-black text-slate-900 mt-1">{company.name}</h3>
+            <code className="text-[10px] text-slate-400 font-mono mt-1 block">ID: {company.id}</code>
+          </div>
+          <button onClick={onClose} className="p-2 bg-slate-50 rounded-xl hover:bg-slate-100 transition-colors">
+            <X className="w-5 h-5 text-slate-400" />
           </button>
-          <button 
-            disabled={loading} 
-            onClick={onConfirm}
-            className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors shadow-sm disabled:opacity-50"
-          >
-            {loading ? "Traitement..." : "Confirmer"}
+        </div>
+
+        <div className="p-8 grid gap-3">
+          <button onClick={() => { actions.onRenew(company.id); onClose(); }} className={btnClass}>
+            <div className="p-3 bg-blue-50 rounded-xl text-blue-600 group-hover:scale-110 transition-transform"><RefreshCw className="w-5 h-5" /></div>
+            <div className="text-left"><p className="font-black text-sm uppercase">Renouveler</p><p className="text-xs text-slate-400">Étendre l'abonnement actuel</p></div>
+          </button>
+
+          <button onClick={() => { actions.onPlan(company, 'upgrade'); onClose(); }} className={btnClass}>
+            <div className="p-3 bg-emerald-50 rounded-xl text-emerald-600 group-hover:scale-110 transition-transform"><ArrowUpCircle className="w-5 h-5" /></div>
+            <div className="text-left"><p className="font-black text-sm uppercase text-emerald-700">Upgrade</p><p className="text-xs text-slate-400">Passer au plan supérieur</p></div>
+          </button>
+
+          <button onClick={() => { actions.onPlan(company, 'downgrade'); onClose(); }} className={btnClass}>
+            <div className="p-3 bg-orange-50 rounded-xl text-orange-600 group-hover:scale-110 transition-transform"><ArrowDownCircle className="w-5 h-5" /></div>
+            <div className="text-left"><p className="font-black text-sm uppercase text-orange-700">Downgrade</p><p className="text-xs text-slate-400">Réduire les capacités du plan</p></div>
+          </button>
+
+          <button onClick={() => { actions.onToggle(company); onClose(); }} className={`${btnClass} ${company.isActive ? 'hover:bg-red-50 hover:border-red-100' : 'hover:bg-emerald-50 hover:border-emerald-100'}`}>
+            <div className={`p-3 rounded-xl ${company.isActive ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-600'}`}>
+              {company.isActive ? <Lock className="w-5 h-5" /> : <Unlock className="w-5 h-5" />}
+            </div>
+            <div className="text-left">
+              <p className={`font-black text-sm uppercase ${company.isActive ? 'text-red-600' : 'text-emerald-600'}`}>
+                {company.isActive ? "Bloquer l'accès" : "Réactiver"}
+              </p>
+              <p className="text-xs text-slate-400">{company.isActive ? "Suspendre les services" : "Rétablir les accès"}</p>
+            </div>
           </button>
         </div>
       </div>
@@ -103,37 +97,39 @@ const SubscriptionsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const [modalConfig, setModalConfig] = useState<any>({ isOpen: false, title: "", message: "", onConfirm: () => {} });
   const [plans, setPlans] = useState<Plan[]>([]);
+  
+  // États pour les Modals
+  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+  const [confirmConfig, setConfirmConfig] = useState<any>({ isOpen: false, title: "", message: "", onConfirm: () => {} });
 
   useEffect(() => {
     const init = async () => {
       try {
-        const data = await subscriptionsService.getCompanies();
+        const [data, plansData] = await Promise.all([
+          subscriptionsService.getCompanies(),
+          subscriptionsService.getPlans()
+        ]);
         setCompanies(data);
-        const plansData = await subscriptionsService.getPlans();
         setPlans(plansData);
-      } catch (e: any) {
-        toast.error("Erreur lors du chargement des données");
-      } finally {
-        setLoading(false);
-      }
+      } catch { toast.error("Erreur serveur"); } 
+      finally { setLoading(false); }
     };
     init();
   }, []);
 
   const handleRenew = (id: string) => {
-    setModalConfig({
+    setConfirmConfig({
       isOpen: true,
-      title: "Renouvellement",
-      message: "Voulez-vous vraiment renouveler l'abonnement ?",
+      title: "Confirmer le renouvellement",
+      message: "Cette action va prolonger la période d'abonnement du client.",
       onConfirm: async () => {
         setIsSubmitting(true);
         try {
           const updated = await subscriptionsService.renewSubscription(id);
           setCompanies(prev => prev.map(c => c.id === updated.id ? updated : c));
-          toast.success("Abonnement renouvelé");
-          setModalConfig((prev: any) => ({ ...prev, isOpen: false }));
+          toast.success("Renouvelé !");
+          setConfirmConfig((p: any) => ({ ...p, isOpen: false }));
         } catch (e: any) { toast.error(e.message); } 
         finally { setIsSubmitting(false); }
       }
@@ -141,138 +137,148 @@ const SubscriptionsPage: React.FC = () => {
   };
 
   const handleToggle = (company: Company) => {
-    const isBlocking = company.isActive;
-    setModalConfig({
+    setConfirmConfig({
       isOpen: true,
-      title: isBlocking ? "Bloquer l'accès" : "Réactiver l'accès",
-      message: `Changer le statut de ${company.name} ?`,
+      title: company.isActive ? "Bloquer l'entité" : "Réactiver l'entité",
+      message: `Voulez-vous modifier l'accès pour ${company.name} ?`,
       onConfirm: async () => {
         setIsSubmitting(true);
         try {
-          const updated = isBlocking 
+          const updated = company.isActive 
             ? await subscriptionsService.blockSubscription(company.id) 
             : await subscriptionsService.reactivateSubscription(company.id);
           setCompanies(prev => prev.map(c => c.id === updated.id ? updated : c));
           toast.success("Statut mis à jour");
-          setModalConfig((prev: any) => ({ ...prev, isOpen: false }));
-        } catch { toast.error("Erreur de mise à jour"); } 
+          setConfirmConfig((p: any) => ({ ...p, isOpen: false }));
+        } catch { toast.error("Erreur mise à jour"); } 
         finally { setIsSubmitting(false); }
       }
     });
   };
 
   const handlePlanChange = (company: Company, type: 'upgrade' | 'downgrade') => {
-    setModalConfig({
+    setConfirmConfig({
       isOpen: true,
-      title: type === 'upgrade' ? "Upgrade" : "Downgrade",
-      message: `Voulez-vous vraiment ${type} le plan pour ${company.name} ?`,
+      title: type.toUpperCase(),
+      message: `Appliquer un ${type} sur le compte de ${company.name} ?`,
       onConfirm: async () => {
         setIsSubmitting(true);
         try {
           let updated;
-          if (type === 'upgrade') {
-            updated = await subscriptionsService.upgradeSubscription(company.id);
-          } else {
-            const lowestPlan = plans[0]; // <-- plan choisi côté frontend
-            updated = await subscriptionsService.requestDowngrade(company.id, lowestPlan);
-          }
+          if (type === 'upgrade') updated = await subscriptionsService.upgradeSubscription(company.id);
+          else updated = await subscriptionsService.requestDowngrade(company.id, plans[0]);
           setCompanies(prev => prev.map(c => c.id === updated.id ? updated : c));
           toast.success("Plan modifié");
-          setModalConfig((prev: any) => ({ ...prev, isOpen: false }));
+          setConfirmConfig((p: any) => ({ ...p, isOpen: false }));
         } catch (e: any) { toast.error(e.message); } 
         finally { setIsSubmitting(false); }
       }
     });
   };
 
-  const filtered = companies.filter(c => c.name.toLowerCase().includes(searchTerm.toLowerCase()));
+ // Filtrage par Nom OU par ID (insensible à la casse)
+const filtered = companies.filter(c => 
+  c.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+  c.id.toLowerCase().includes(searchTerm.toLowerCase())
+);
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-8 text-slate-900">
+    <div className="min-h-screen bg-white p-8 max-w-7xl mx-auto space-y-10 text-slate-900">
       <Toaster position="top-right" />
       
-      <Modal 
-        {...modalConfig} 
+      {/* Modal de Confirmation Finale */}
+      <ConfirmModal 
+        {...confirmConfig} 
         loading={isSubmitting} 
-        onClose={() => setModalConfig((prev: any) => ({ ...prev, isOpen: false }))} 
+        onClose={() => setConfirmConfig((p: any) => ({ ...p, isOpen: false }))} 
       />
 
-      <div className="max-w-7xl mx-auto">
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-          <div>
-            <h1 className="text-3xl font-extrabold text-slate-900">Abonnements</h1>
-          </div>
-          
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
-            <input 
-              type="text"
-              placeholder="Rechercher..."
-              className="pl-10 pr-4 py-2 border border-gray-200 rounded-xl w-full md:w-80 outline-none shadow-sm focus:ring-2 focus:ring-indigo-500"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-        </header>
+      {/* Panel d'Actions (Modal au clic sur ligne) */}
+      <ActionsPanel 
+        isOpen={!!selectedCompany}
+        company={selectedCompany}
+        onClose={() => setSelectedCompany(null)}
+        actions={{ onRenew: handleRenew, onToggle: handleToggle, onPlan: handlePlanChange }}
+      />
 
-        <main className="bg-white rounded-2xl shadow-sm border border-gray-100">
-          {loading ? (
-            <div className="flex flex-col items-center justify-center p-20">
-               <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mb-4"></div>
-               <p className="text-slate-500">Chargement...</p>
-            </div>
-          ) : (
-            <div className="w-full">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-gray-100 text-slate-600">
-                    <th className="px-6 py-4 font-semibold text-sm">Client</th>
-                    <th className="px-6 py-4 font-semibold text-sm">Plan</th>
-                    <th className="px-6 py-4 font-semibold text-sm text-center">Expiration</th>
-                    <th className="px-6 py-4 font-semibold text-sm text-center">Statut</th>
-                    <th className="px-6 py-4 font-semibold text-sm text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50 min-h-[400px]">
-                  {filtered.length > 0 ? filtered.map(company => (
-                    <tr key={company.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-6 py-4">
-                        <div className="font-bold text-slate-800">{company.name}</div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="font-medium text-indigo-700">{company.plan.name}</span>
-                      </td>
-                      <td className="px-6 py-4 text-center text-sm">
-                        {company.subscriptionEnd ? new Date(company.subscriptionEnd).toLocaleDateString() : "-"}
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${company.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                          {company.isActive ? "Actif" : "Bloqué"}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <ActionMenu 
-                          company={company}
-                          onRenew={() => handleRenew(company.id)}
-                          onUpgrade={() => handlePlanChange(company, 'upgrade')}
-                          onDowngrade={() => handlePlanChange(company, 'downgrade')}
-                          onToggle={() => handleToggle(company)}
-                        />
-                      </td>
-                    </tr>
-                  )) : (
-                    <tr>
-                      <td colSpan={5} className="px-6 py-20 text-center text-slate-400">
-                        Aucun résultat
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </main>
-      </div>
+      <header className="flex flex-col md:flex-row justify-between items-center gap-6">
+        <div>
+          <h1 className="text-4xl font-black uppercase tracking-tighter flex items-center gap-3">
+            Abonnements <Settings2 className="text-slate-200 w-10 h-10" />
+          </h1>
+          <p className="text-slate-400 font-bold uppercase text-[10px] tracking-[0.2em] mt-2">Gestion des licences et cycles de facturation</p>
+        </div>
+        <div className="relative">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-300" />
+          <input 
+            type="text"
+            placeholder="Rechercher une entité..."
+            className="pl-12 pr-6 py-3 bg-slate-50 border-none rounded-2xl text-sm font-bold focus:ring-2 ring-slate-100 outline-none w-80 shadow-inner"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+      </header>
+
+      <main className="bg-white rounded-[2.5rem] border-2 border-slate-50 overflow-hidden shadow-sm">
+        {loading ? (
+          <div className="flex flex-col items-center justify-center p-32">
+            <RefreshCw className="w-10 h-10 text-slate-200 animate-spin" />
+          </div>
+        ) : (
+          <table className="w-full text-left">
+            <thead>
+              <tr className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-50 bg-slate-50/30">
+                <th className="px-8 py-6">Entité</th>
+                <th className="px-8 py-6">Plan Actuel</th>
+                <th className="px-8 py-6 text-center">Expiration</th>
+                <th className="px-8 py-6 text-center">Statut</th>
+                <th className="px-8 py-6 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {filtered.map(company => (
+                <tr 
+                  key={company.id} 
+                  onClick={() => setSelectedCompany(company)}
+                  className="group hover:bg-slate-50/80 transition-all cursor-pointer"
+                >
+                  <td className="px-8 py-6">
+                    <div className="flex items-center gap-4">
+                      <div className="w-10 h-10 rounded-xl bg-slate-900 flex items-center justify-center text-white group-hover:scale-110 transition-transform shadow-lg shadow-slate-200">
+                        <Building2 size={18} />
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="font-black text-slate-900 group-hover:text-blue-600 transition-colors leading-tight">{company.name}</span>
+                        <span className="text-[9px] font-mono text-slate-400 uppercase tracking-tight mt-0.5">ID: {company.id}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-8 py-6">
+                    <span className="text-xs font-black text-slate-500 uppercase bg-slate-100 px-3 py-1 rounded-lg">{company.plan.name}</span>
+                  </td>
+                  <td className="px-8 py-6 text-center">
+                    <span className="text-xs font-bold text-slate-600">
+                      {company.subscriptionEnd ? new Date(company.subscriptionEnd).toLocaleDateString() : "—"}
+                    </span>
+                  </td>
+                  <td className="px-8 py-6 text-center">
+                    <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${company.isActive ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>
+                      <div className={`w-1.5 h-1.5 rounded-full ${company.isActive ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`} />
+                      {company.isActive ? "Actif" : "Bloqué"}
+                    </div>
+                  </td>
+                  <td className="px-8 py-6 text-right">
+                    <button className="p-2 bg-slate-50 text-slate-400 rounded-xl group-hover:bg-slate-900 group-hover:text-white transition-all">
+                      <Settings2 size={16} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </main>
     </div>
   );
 };

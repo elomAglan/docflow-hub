@@ -163,37 +163,55 @@ export default function Settings() {
         {/* SECTION GAUCHE : FORMULAIRES */}
         <div className="lg:col-span-8 space-y-6">
 
-          {/* Carte Organisation */}
-          <Card className="p-8 border-none shadow-sm rounded-2xl bg-white">
-            <div className="flex items-center gap-4 mb-8">
-              <div className="p-3 bg-slate-100 text-slate-900 rounded-xl">
-                <Building2 size={20} />
-              </div>
-              <div>
-                <h3 className="font-bold text-base text-slate-900 tracking-tight">Profil de l'organisation</h3>
-                <p className="text-xs text-slate-400 font-medium">Informations légales et métier</p>
-              </div>
-            </div>
+        {/* Carte Organisation */}
+<Card className="p-8 border-none shadow-sm rounded-2xl bg-white">
+  <div className="flex items-center gap-4 mb-8">
+    <div className="p-3 bg-slate-100 text-slate-900 rounded-xl">
+      <Building2 size={20} />
+    </div>
+    <div>
+      <h3 className="font-bold text-base text-slate-900 tracking-tight">Profil de l'organisation</h3>
+      <p className="text-xs text-slate-400 font-medium">Informations légales et métier</p>
+    </div>
+  </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-2">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Nom de l'entité</label>
-                <Input
-                  value={formData.name}
-                  onChange={e => setFormData({ ...formData, name: e.target.value })}
-                  className="h-12 bg-slate-50 border-none rounded-xl focus-visible:ring-1 focus-visible:ring-slate-200"
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Secteur d'activité</label>
-                <Input
-                  value={formData.companyType}
-                  onChange={e => setFormData({ ...formData, companyType: e.target.value })}
-                  className="h-12 bg-slate-50 border-none rounded-xl focus-visible:ring-1 focus-visible:ring-slate-200"
-                />
-              </div>
-            </div>
-          </Card>
+  {/* BLOC ID COPIABLE */}
+  {company?.id && (
+    <div
+      onClick={() => {
+        navigator.clipboard.writeText(company.id);
+        toast.success("ID copié : " + company.id);
+      }}
+      className="flex flex-col items-start cursor-pointer bg-slate-50/50 p-2 rounded-xl mb-4 border border-slate-200 hover:scale-[1.02] transition-all"
+    >
+      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">
+        ID ENTREPRISE
+      </span>
+      <code className="text-[11px] font-mono font-bold text-slate-900">
+        {company.id}
+      </code>
+    </div>
+  )}
+
+  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <div className="space-y-2">
+      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Nom de l'entité</label>
+      <Input
+        value={formData.name}
+        onChange={e => setFormData({ ...formData, name: e.target.value })}
+        className="h-12 bg-slate-50 border-none rounded-xl focus-visible:ring-1 focus-visible:ring-slate-200"
+      />
+    </div>
+    <div className="space-y-2">
+      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Secteur d'activité</label>
+      <Input
+        value={formData.companyType}
+        onChange={e => setFormData({ ...formData, companyType: e.target.value })}
+        className="h-12 bg-slate-50 border-none rounded-xl focus-visible:ring-1 focus-visible:ring-slate-200"
+      />
+    </div>
+  </div>
+</Card>
 
           {/* Carte Localisation */}
           <Card className="p-8 border-none shadow-sm rounded-2xl bg-white">
