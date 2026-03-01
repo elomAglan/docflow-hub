@@ -1,33 +1,47 @@
 import axios from "axios";
-import { DashboardResponse } from "../types/dashboard.types";
+
+// 1. Assure-toi que cette interface est bien EXPORTÉE
+export interface DashboardResponse {
+  stats: {
+    storageUsed: number;
+    storageLimit: number | null;
+    storageRemaining: number | null; // Ajouté pour la cohérence
+    [key: string]: any; // Pour les autres stats (utilisateurs, docs, etc.)
+  };
+  [key: string]: any;
+}
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
-const authHeader = () => ({
-  Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
+const getAuthHeader = () => ({
+  headers: {
+    Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
+  }
 });
 
 export const DashboardService = {
   async getCompanyDashboard(companyId: string): Promise<DashboardResponse> {
-    if (!companyId) throw new Error("companyId manquant");
+    if (!companyId) throw new Error("ID de l'entreprise manquant");
 
     try {
-      const res = await axios.get<DashboardResponse>(
+      const { data } = await axios.get<DashboardResponse>(
         `${API_BASE}/stats/company/${companyId}`,
-        { headers: authHeader() }
+        getAuthHeader()
       );
 
-      const stats = res.data.stats;
-
+      // 2. Calculer le stockage restant de manière sécurisée
+      const stats = { ...data.stats };
+      
       stats.storageRemaining =
         stats.storageLimit !== null
-          ? Math.max(stats.storageLimit - stats.storageUsed, 0)
+          ? Math.max(stats.storageLimit - (stats.storageUsed || 0), 0)
           : null;
 
-      return { ...res.data, stats };
+      return { ...data, stats };
     } catch (err: any) {
-      console.error("CompanyDashboard error:", err.response?.data || err.message);
-      throw new Error(err.response?.data?.message || err.message);
+      const message = err.response?.data?.message || err.message || "Erreur serveur";
+      console.error("Dashboard Fetch Error:", message);
+      throw new Error(message);
     }
   },
 };

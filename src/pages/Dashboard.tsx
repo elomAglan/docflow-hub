@@ -90,8 +90,41 @@ export default function Dashboard() {
     fetchData();
   }, [companyId]);
 
-  if (loading) return <div className="p-8 text-slate-400 font-medium animate-pulse">Initialisation du dashboard...</div>;
-  if (!dashboardData) return <div className="p-8 text-rose-500">Erreur de chargement des données.</div>;
+  // --- ÉTAT DE CHARGEMENT SKELETON ---
+  if (loading) {
+    return (
+      <div className="p-8 space-y-10 max-w-[1600px] mx-auto animate-pulse">
+        <div className="flex justify-between items-center">
+          <div className="space-y-3">
+            <div className="h-8 w-48 bg-slate-200 rounded-xl" />
+            <div className="h-4 w-64 bg-slate-100 rounded-lg" />
+          </div>
+          <div className="h-11 w-48 bg-slate-200 rounded-xl" />
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-32 bg-white rounded-2xl shadow-sm border border-slate-100" />
+          ))}
+        </div>
+
+        <div className="grid gap-8 lg:grid-cols-12">
+          <div className="lg:col-span-7 h-96 bg-white rounded-2xl shadow-sm border border-slate-100" />
+          <div className="lg:col-span-5 h-96 bg-white rounded-2xl shadow-sm border border-slate-100" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!dashboardData) return (
+    <div className="p-8 flex flex-col items-center justify-center min-h-[400px]">
+        <div className="p-4 bg-rose-50 rounded-2xl mb-4">
+            <ShieldCheck className="w-8 h-8 text-rose-500" />
+        </div>
+        <p className="text-slate-600 font-bold">Impossible de charger les statistiques.</p>
+        <Button variant="link" onClick={() => window.location.reload()}>Réessayer</Button>
+    </div>
+  );
 
   const { stats, recentDocuments } = dashboardData;
   const storagePercentage = stats.storageLimit ? Math.min((stats.storageUsed / stats.storageLimit) * 100, 100) : 0;
