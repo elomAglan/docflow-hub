@@ -26,6 +26,7 @@ import Audit from "./pages/Audit";
 import Settings from "./pages/Settings";
 import Profile from "./pages/Profile";
 import AddCompany from "./pages/AddCompany";
+import Entreprises from "./pages/Entreprises"; // Nouvelle page
 import Login from "./pages/Login";
 import Trash from "./pages/Trash"; 
 import NotFound from "./pages/NotFound";
@@ -33,8 +34,6 @@ import { DepartmentsPage } from './pages/DepartmentsPage';
 import SubscriptionsPage from "./pages/SubscriptionsPage";
 import SubscriptionHistoryPage from "./pages/SubscriptionHistoryPage";
 import ChatPage from "./pages/ChatPage";
-
-// 🚀 IMPORTATION AJOUTÉE POUR CORRIGER L'ERREUR
 import PlansManagement from "./pages/PlansManagement"; 
 
 // Services
@@ -42,9 +41,6 @@ import { authService } from "@/services/authService";
 
 const queryClient = new QueryClient();
 
-/**
- * UTILS: Récupération du rôle utilisateur
- */
 const getUserRole = () => {
   try {
     const user = JSON.parse(localStorage.getItem("user") || "{}");
@@ -53,9 +49,6 @@ const getUserRole = () => {
   } catch { return ""; }
 };
 
-/**
- * 🛡️ COMPOSANT PROTECTED ROUTE
- */
 const ProtectedRoute = ({ children, allowedRoles }: { children: JSX.Element, allowedRoles?: string[] }) => {
   const token = authService.getToken();
   const role = getUserRole();
@@ -69,18 +62,12 @@ const ProtectedRoute = ({ children, allowedRoles }: { children: JSX.Element, all
   return children;
 };
 
-/**
- * 🏠 REDIRECTION ACCUEIL
- */
 const HomeRedirect = () => {
   const role = getUserRole();
   const isFullAdmin = ["ADMIN", "SUPERADMIN", "SUPER_ADMIN"].includes(role);
   return isFullAdmin ? <Dashboard /> : <Navigate to="/upload" replace />;
 };
 
-/**
- * 🔒 Layout principal
- */
 const MainLayout = () => {
   const token = authService.getToken();
   if (!token) return <Navigate to="/login" replace />;
@@ -103,6 +90,7 @@ const App = () => {
   const refreshAuth = () => setLoggedIn(!!authService.getToken());
 
   const FULL_ACCESS = ["ADMIN", "SUPERADMIN", "SUPER_ADMIN"];
+  const SUPER_ADMIN_ONLY = ["SUPERADMIN", "SUPER_ADMIN"];
   const ADMIN_MANAGER_ROLES = ["ADMIN", "SUPERADMIN", "SUPER_ADMIN", "MANAGER"];
 
   return (
@@ -117,7 +105,6 @@ const App = () => {
             <Route element={<MainLayout />}>
               <Route path="/" element={<HomeRedirect />} />
               
-              {/* 🟢 ROUTES ACCESSIBLES À TOUS */}
               <Route path="/upload" element={<Upload />} />
               <Route path="/documents" element={<Documents />} />
               <Route path="/documents/:id" element={<DocumentDetail />} />
@@ -131,7 +118,6 @@ const App = () => {
               <Route path="/private-space" element={<PrivateSpace />} />
               <Route path="/subscription-history" element={<SubscriptionHistoryPage />} />
 
-              {/* 🛡️ ACCÈS ADMIN + MANAGER */}
               <Route path="/users" element={
                 <ProtectedRoute allowedRoles={ADMIN_MANAGER_ROLES}><Users /></ProtectedRoute>
               } />
@@ -139,15 +125,20 @@ const App = () => {
                 <ProtectedRoute allowedRoles={ADMIN_MANAGER_ROLES}><DepartmentsPage /></ProtectedRoute>
               } />
 
-              {/* 🛡️ ACCÈS ADMIN + SUPERADMIN */}
               <Route path="/subscriptions" element={
                 <ProtectedRoute allowedRoles={FULL_ACCESS}><SubscriptionsPage /></ProtectedRoute>
               } />
 
-              {/* ✅ LA ROUTE QUI CAUSAIT L'ERREUR EST MAINTENANT FONCTIONNELLE */}
               <Route path="/plans-config" element={
                 <ProtectedRoute allowedRoles={FULL_ACCESS}>
                   <PlansManagement />
+                </ProtectedRoute>
+              } />
+
+              {/* ROUTE ENTREPRISES AJOUTÉE */}
+              <Route path="/entreprises" element={
+                <ProtectedRoute allowedRoles={SUPER_ADMIN_ONLY}>
+                  <Entreprises />
                 </ProtectedRoute>
               } />
 

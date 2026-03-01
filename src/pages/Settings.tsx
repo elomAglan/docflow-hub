@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -20,7 +20,8 @@ import {
   ShieldCheck,
   ChevronRight,
   CreditCard,
-  MapPin
+  MapPin,
+  Layers
 } from 'lucide-react';
 
 import { companiesService, Company } from '@/services/companies.service';
@@ -28,14 +29,21 @@ import { DashboardService } from '@/services/Dashboard.service';
 import { authService } from '@/services/authService';
 import { toast } from "sonner";
 
-const formatBytes = (bytes: number) => {
-  if (!bytes) return '0 Go';
-  return `${(bytes / (1024 ** 3)).toFixed(1)} Go`;
+/* =====================================================
+    HELPERS DE FORMATTAGE (SYNCHRO DASHBOARD)
+===================================================== */
+const formatBytes = (bytes: number, decimals = 2) => {
+  if (!bytes || bytes <= 0) return '0 Octets';
+  const k = 1024;
+  const dm = decimals < 0 ? 0 : decimals;
+  const sizes = ['Octets', 'Ko', 'Mo', 'Go', 'To'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
 };
 
 export default function Settings() {
   const [company, setCompany] = useState<Company | null>(null);
-  const [storageUsed, setStorageUsed] = useState(0);
+  const [storageUsed, setStorageUsed] = useState(0); // En Octets
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [plans, setPlans] = useState<any[]>([]);
@@ -53,6 +61,7 @@ export default function Settings() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
+      // 1. Charger les infos de l'entreprise
       const companyData = await companiesService.getMyCompany();
       setCompany(companyData);
       setFormData({
@@ -64,22 +73,46 @@ export default function Settings() {
         phoneSecondary: companyData.phoneSecondary || ''
       });
 
+      // 2. Charger les stats réelles (Octets) via DashboardService
       const user = authService.getUser();
-      if (user?.company?.id) {
-        const dash = await DashboardService.getCompanyDashboard(user.company.id);
+      const cId = companyData.id || user?.company?.id;
+      if (cId) {
+        const dash = await DashboardService.getCompanyDashboard(cId);
         setStorageUsed(dash.stats.storageUsed);
       }
 
+      // 3. Charger les plans
       const res = await fetch('http://localhost:3000/plans');
       if (res.ok) setPlans(await res.json());
-    } catch {
-      toast.error("Erreur de chargement");
+    } catch (err) {
+      toast.error("Erreur de synchronisation des données");
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+
+  /* =====================================================
+      CALCULS DE STOCKAGE (LOGIQUE ROBUSTE)
+  ===================================================== */
+  const storageMetrics = useMemo(() => {
+    // On essaie de trouver la limite (soit direct, soit dans plan)
+    // Note : On gère si la limite est en Go (nombre simple) ou Octets (grand nombre)
+    let limitValue = company?.plan?.storageLimit || (company?.plan as any)?.limit || 0;
+    
+    // Si la limite est < 1000000, on considère que c'est des Go, on convertit en Octets pour le calcul
+    const limitInBytes = limitValue < 1000000 ? limitValue * Math.pow(1024, 3) : limitValue;
+    
+    const usedInBytes = storageUsed || 0;
+    const pct = limitInBytes > 0 ? (usedInBytes / limitInBytes) * 100 : 0;
+
+    return {
+      usedFormatted: formatBytes(usedInBytes),
+      limitFormatted: formatBytes(limitInBytes),
+      percentage: Math.min(pct, 100)
+    };
+  }, [company, storageUsed]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -90,8 +123,8 @@ export default function Settings() {
       };
       const updated = await companiesService.updateMyCompany(payload);
       setCompany(prev => (prev ? { ...prev, ...updated } : updated));
-      toast.success("Paramètres enregistrés");
-    } catch {
+      toast.success("Paramètres mis à jour avec succès");
+    } catch (err) {
       toast.error("Échec de l'enregistrement");
     } finally {
       setSaving(false);
@@ -100,229 +133,258 @@ export default function Settings() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/30">
+      <div className="flex min-h-screen items-center justify-center bg-slate-50/50">
         <Loader2 className="w-8 h-8 animate-spin text-slate-900" />
       </div>
     );
   }
 
-  const storageLimit = company?.plan.storageLimit || 0;
-  const storagePct = Math.min((storageUsed / storageLimit) * 100, 100);
-
   return (
-    <div className="min-h-full p-6 bg-muted/30 space-y-8">
+    <div className="min-h-full p-6 lg:p-10 bg-slate-50/50 space-y-8">
 
-      {/* HEADER */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      {/* HEADER ACTIONS */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <PageHeader
           title="Paramètres"
-          description="Gestion de l'organisation et de l'abonnement"
+          description="Gérez l'identité de votre entreprise et votre consommation."
         />
-        <Button onClick={handleSave} disabled={saving} className="gap-2 h-11 px-8 bg-slate-900 hover:bg-black text-white rounded-xl">
-          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          Enregistrer
+        <Button 
+          onClick={handleSave} 
+          disabled={saving} 
+          className="bg-slate-900 hover:bg-black text-white h-12 px-8 rounded-xl shadow-lg transition-all"
+        >
+          {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+          Enregistrer les modifications
         </Button>
       </div>
 
-      {/* GRID */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pb-20">
 
-        {/* COLONNE GAUCHE */}
+        {/* SECTION GAUCHE : FORMULAIRES */}
         <div className="lg:col-span-8 space-y-6">
 
-          {/* Organisation */}
-          <Card className="p-6 border-muted shadow-sm rounded-2xl bg-card">
-            <div className="flex items-center gap-3 mb-6 pb-4 border-b border-muted">
-              <div className="p-2 bg-slate-100 text-slate-900 rounded-xl">
-                <Building2 size={18} />
+          {/* Carte Organisation */}
+          <Card className="p-8 border-none shadow-sm rounded-2xl bg-white">
+            <div className="flex items-center gap-4 mb-8">
+              <div className="p-3 bg-slate-100 text-slate-900 rounded-xl">
+                <Building2 size={20} />
               </div>
               <div>
-                <h3 className="font-bold text-sm uppercase tracking-tight text-slate-900">
-                  Organisation
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Informations générales
-                </p>
+                <h3 className="font-bold text-base text-slate-900 tracking-tight">Profil de l'organisation</h3>
+                <p className="text-xs text-slate-400 font-medium">Informations légales et métier</p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-1.5">
-                <label className="text-xs font-black text-slate-400 uppercase tracking-widest">
-                  Nom
-                </label>
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Nom de l'entité</label>
                 <Input
                   value={formData.name}
                   onChange={e => setFormData({ ...formData, name: e.target.value })}
-                  className="h-11 bg-slate-50 border-none rounded-xl focus-visible:ring-slate-900"
+                  className="h-12 bg-slate-50 border-none rounded-xl focus-visible:ring-1 focus-visible:ring-slate-200"
                 />
               </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-black text-slate-400 uppercase tracking-widest">
-                  Type
-                </label>
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Secteur d'activité</label>
                 <Input
                   value={formData.companyType}
                   onChange={e => setFormData({ ...formData, companyType: e.target.value })}
-                  className="h-11 bg-slate-50 border-none rounded-xl focus-visible:ring-slate-900"
+                  className="h-12 bg-slate-50 border-none rounded-xl focus-visible:ring-1 focus-visible:ring-slate-200"
                 />
               </div>
             </div>
           </Card>
 
-          {/* Coordonnées */}
-          <Card className="p-6 border-muted shadow-sm rounded-2xl bg-card">
-            <div className="flex items-center gap-3 mb-6 pb-4 border-b border-muted">
-              <div className="p-2 bg-slate-100 text-slate-900 rounded-xl">
-                <MapPin size={18} />
+          {/* Carte Localisation */}
+          <Card className="p-8 border-none shadow-sm rounded-2xl bg-white">
+            <div className="flex items-center gap-4 mb-8">
+              <div className="p-3 bg-slate-100 text-slate-900 rounded-xl">
+                <MapPin size={20} />
               </div>
-              <h3 className="font-bold text-sm uppercase tracking-tight text-slate-900">
-                Coordonnées
-              </h3>
+              <h3 className="font-bold text-base text-slate-900 tracking-tight">Coordonnées et contact</h3>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Pays</label>
                 <Input
-                  placeholder="Pays"
+                  placeholder="ex: France"
                   value={formData.country}
                   onChange={e => setFormData({ ...formData, country: e.target.value })}
-                  className="h-11 bg-slate-50 border-none rounded-xl focus-visible:ring-slate-900"
-                />
-                <Input
-                  placeholder="Ville"
-                  value={formData.city}
-                  onChange={e => setFormData({ ...formData, city: e.target.value })}
-                  className="h-11 bg-slate-50 border-none rounded-xl focus-visible:ring-slate-900"
+                  className="h-12 bg-slate-50 border-none rounded-xl"
                 />
               </div>
-
-              <div className="space-y-4">
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Ville</label>
+                <Input
+                  placeholder="ex: Paris"
+                  value={formData.city}
+                  onChange={e => setFormData({ ...formData, city: e.target.value })}
+                  className="h-12 bg-slate-50 border-none rounded-xl"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Téléphone Direct</label>
                 <div className="relative">
-                  <Phone className="absolute left-3 top-3.5 w-4 h-4 text-slate-400" />
+                  <Phone className="absolute left-4 top-4 w-4 h-4 text-slate-300" />
                   <Input
-                    placeholder="Téléphone principal"
                     value={formData.phonePrimary}
                     onChange={e => setFormData({ ...formData, phonePrimary: e.target.value })}
-                    className="h-11 pl-10 bg-slate-50 border-none rounded-xl focus-visible:ring-slate-900"
+                    className="h-12 pl-12 bg-slate-50 border-none rounded-xl"
                   />
                 </div>
+              </div>
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Ligne Secondaire</label>
                 <Input
-                  placeholder="Téléphone secondaire"
                   value={formData.phoneSecondary}
                   onChange={e => setFormData({ ...formData, phoneSecondary: e.target.value })}
-                  className="h-11 bg-slate-50 border-none rounded-xl focus-visible:ring-slate-900"
+                  className="h-12 bg-slate-50 border-none rounded-xl"
                 />
               </div>
             </div>
           </Card>
         </div>
 
-        {/* COLONNE DROITE */}
+        {/* SECTION DROITE : ABONNEMENT & STATS */}
         <div className="lg:col-span-4 space-y-6">
 
-          {/* Plan */}
-          <Card className="p-6 border-muted shadow-sm rounded-2xl bg-card">
-            <div className="flex justify-between mb-4">
-              <div className="p-2 bg-slate-900 text-white rounded-xl">
-                <ShieldCheck size={18} />
+          {/* Carte Plan */}
+          <Card className="p-8 border-none shadow-xl rounded-[2rem] bg-slate-900 text-white relative overflow-hidden">
+            <div className="absolute -right-4 -top-4 w-24 h-24 bg-blue-500/10 rounded-full blur-2xl" />
+            <div className="flex justify-between items-start mb-10">
+              <div className="p-3 bg-white/10 rounded-2xl">
+                <ShieldCheck size={24} className="text-blue-400" />
               </div>
-              <Badge className="text-[10px] font-bold bg-slate-100 text-slate-900 hover:bg-slate-100 border-none">
-                PLAN ACTIF
-              </Badge>
+              <Badge className="bg-blue-500 text-[9px] font-black border-none px-3 py-1">ACTIF</Badge>
             </div>
 
-            <p className="text-xs text-slate-400 font-black uppercase tracking-widest">Offre actuelle</p>
-            <h4 className="text-2xl font-black mb-6 text-slate-900">{company?.plan.name}</h4>
+            <p className="text-[10px] text-slate-400 font-black uppercase tracking-[0.2em]">Offre souscrite</p>
+            <h4 className="text-3xl font-black mt-2 mb-8 tracking-tighter">
+              {company?.plan?.name || 'Standard'}
+            </h4>
 
             <Button
-              variant="outline"
-              className="w-full justify-between text-xs font-bold rounded-xl border-slate-200 hover:bg-slate-50 h-11"
               onClick={() => setShowPlans(true)}
+              className="w-full bg-white/10 hover:bg-white text-white hover:text-slate-900 h-12 rounded-2xl font-bold transition-all border-none"
             >
-              Changer de plan
-              <ChevronRight className="w-4 h-4" />
+              Gérer l'abonnement
+              <ChevronRight className="ml-2 w-4 h-4" />
             </Button>
           </Card>
 
-          {/* Stockage */}
-          <Card className="p-6 border-muted shadow-sm rounded-2xl bg-card">
-            <div className="flex items-center gap-2 mb-6 text-slate-900">
-              <Database className="w-4 h-4" />
-              <h3 className="font-bold text-sm uppercase tracking-tight">Stockage Cloud</h3>
+          {/* Carte Stockage Dynamique */}
+          <Card className="p-8 border-none shadow-sm rounded-2xl bg-white">
+            <div className="flex items-center justify-between mb-8">
+              <div className="flex items-center gap-2">
+                <Database className="w-4 h-4 text-slate-400" />
+                <span className="font-bold text-sm text-slate-900 uppercase tracking-tight">Espace Cloud</span>
+              </div>
+              <span className="text-xs font-black text-blue-600">
+                {storageMetrics.percentage < 0.01 && storageUsed > 0 ? '< 0.01' : storageMetrics.percentage.toFixed(2)}%
+              </span>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-6">
               <div className="flex justify-between items-end">
-                <span className="text-3xl font-black text-slate-900">{formatBytes(storageUsed)}</span>
-                <span className="text-[10px] font-bold text-slate-400 uppercase">
-                  sur {formatBytes(storageLimit)}
-                </span>
+                <div className="flex flex-col">
+                  <span className="text-3xl font-black text-slate-900 tracking-tighter">
+                    {storageMetrics.usedFormatted}
+                  </span>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase mt-1">Consommés</span>
+                </div>
+                <div className="text-right flex flex-col items-end">
+                   <span className="text-sm font-bold text-slate-600">
+                    {storageMetrics.limitFormatted}
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-bold uppercase mt-1">Capacité</span>
+                </div>
               </div>
 
-              <Progress value={storagePct} className="h-2 bg-slate-100 [&>div]:bg-slate-900" />
-
-              <div className="flex justify-between text-[10px] font-black uppercase tracking-tighter text-slate-400">
-                <span>Taux d'occupation</span>
-                <span className="text-slate-900">{storagePct.toFixed(1)}%</span>
-              </div>
+              <Progress value={storageMetrics.percentage} className="h-2.5 bg-slate-100 [&>div]:bg-slate-900" />
             </div>
           </Card>
 
-          {/* Paiement */}
-          <div className="p-4 rounded-2xl border border-dashed border-slate-200 bg-white flex gap-3 items-center">
-            <div className="p-2 bg-slate-50 rounded-lg">
-              <CreditCard className="w-5 h-5 text-slate-900" />
+          {/* Note Paiement */}
+          <div className="p-6 rounded-2xl bg-blue-50/50 border border-blue-100 flex gap-4 items-center">
+            <div className="p-2 bg-white rounded-xl shadow-sm">
+              <CreditCard className="w-5 h-5 text-blue-600" />
             </div>
             <div>
-              <p className="text-xs font-bold text-slate-900 uppercase tracking-tight">Paiement Sécurisé</p>
-              <p className="text-[10px] text-slate-400 font-medium">
-                Facturation mensuelle via Stripe
+              <p className="text-[11px] font-black text-slate-900 uppercase tracking-tight">Paiement Sécurisé</p>
+              <p className="text-[10px] text-slate-500 font-medium leading-relaxed">
+                Facturation Stripe • Prochain prélèvement le 01/{new Date().getMonth() + 2}
               </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* MODAL PLANS */}
+{/* MODAL PLANS - CORRIGÉ AVEC DÉPARTEMENTS */}
       <Dialog open={showPlans} onOpenChange={setShowPlans}>
-        <DialogContent className="max-w-md border-none rounded-[2rem] p-8 shadow-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-black uppercase tracking-tighter text-slate-900">
-              Mise à niveau
-            </DialogTitle>
-          </DialogHeader>
+        <DialogContent className="max-w-md border-none rounded-[2.5rem] p-0 overflow-hidden shadow-2xl bg-white">
+          <div className="p-10">
+            <DialogHeader className="mb-8 text-center">
+              <DialogTitle className="text-2xl font-black uppercase tracking-tighter text-slate-900">
+                Changer d'offre
+              </DialogTitle>
+            </DialogHeader>
 
-          <div className="space-y-3 mt-4">
-            {plans.map(p => (
-              <div
-                key={p.id}
-                className={`p-4 rounded-2xl border-2 transition-all cursor-pointer flex justify-between items-center ${
-                  company?.plan.id === p.id
-                    ? 'bg-slate-50 border-slate-900 shadow-sm'
-                    : 'border-transparent bg-slate-50/50 hover:bg-slate-50 hover:border-slate-200'
-                }`}
-              >
-                <div>
-                  <p className="font-black text-sm uppercase text-slate-900 tracking-tight">{p.name}</p>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase">
-                    {p.maxUsers} users • {formatBytes(p.storageLimit)}
-                  </p>
-                </div>
-                <p className="font-black text-slate-900">{p.monthlyPrice}€</p>
-              </div>
-            ))}
+            <div className="space-y-4">
+              {plans.map(p => {
+                const isCurrent = company?.plan?.id === p.id;
+                
+                // Gestion de l'affichage du stockage
+                const displayLimit = typeof p.storageLimit === 'number' && p.storageLimit < 10000 
+                  ? `${p.storageLimit} GO` 
+                  : formatBytes(p.storageLimit).toUpperCase();
+
+                return (
+                  <div
+                    key={p.id}
+                    className={`p-5 rounded-2xl border-2 transition-all flex justify-between items-center ${
+                      isCurrent 
+                        ? 'bg-blue-50/50 border-blue-600' 
+                        : 'border-slate-100 bg-slate-50/50 hover:bg-slate-50 hover:border-slate-200'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <p className="font-black text-sm uppercase text-slate-900 tracking-tight">
+                        {p.name}
+                      </p>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase flex flex-wrap gap-1">
+                        <span>{p.maxUsers || '∞'} USERS</span>
+                        <span className="text-slate-200">•</span>
+                        <span>{p.maxDepartments || p.departments || '0'} DEPTS</span>
+                        <span className="text-slate-200">•</span>
+                        <span>{displayLimit}</span>
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-black text-slate-900 text-lg">
+                        {p.monthlyPrice}€
+                        <span className="text-[10px] text-slate-400 lowercase font-medium">/m</span>
+                      </p>
+                      {isCurrent && (
+                        <span className="text-[9px] font-black text-blue-600 uppercase tracking-widest block mt-0.5">
+                          Actuel
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <Button 
+              className="w-full mt-10 h-14 bg-slate-900 hover:bg-black text-white rounded-2xl font-bold uppercase text-xs tracking-widest shadow-lg shadow-slate-200 transition-all active:scale-[0.98]" 
+              onClick={() => setShowPlans(false)}
+            >
+              Fermer la sélection
+            </Button>
           </div>
-
-          <Button 
-            className="w-full mt-6 h-12 bg-slate-900 hover:bg-black text-white rounded-xl font-bold uppercase text-xs" 
-            onClick={() => setShowPlans(false)}
-          >
-            Fermer l'aperçu
-          </Button>
         </DialogContent>
       </Dialog>
     </div>
   );
-}
+}                           

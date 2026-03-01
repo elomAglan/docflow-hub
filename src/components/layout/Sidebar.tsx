@@ -15,19 +15,20 @@ interface NavItem {
   icon: React.ComponentType<any>;
   url: string;
   roles?: string[]; 
+  requiresPrivateAccess?: boolean;
 }
 
 const navItems: NavItem[] = [
   { title: "Tableau de bord", icon: LayoutDashboard, url: "/", roles: ["ADMIN"] },
   { title: "Téléverser", icon: Upload, url: "/upload" },
   { title: "Documents", icon: FileText, url: "/documents" },
-  { title: "Espace privé", icon: Lock, url: "/private-space" },
+  { title: "Espace privé", icon: Lock, url: "/private-space", requiresPrivateAccess: true },
   { title: "Archives", icon: Archive, url: "/archives" },
   { title: "Corbeille", icon: Trash2, url: "/trash" },
   { title: "Catégories", icon: Tags, url: "/categories" },
   { title: "Abonnement", icon: History, url: "/subscription-history", roles: ["ADMIN"] },
   { title: "Départements", icon: Building2, url: "/departments", roles: ["ADMIN", "MANAGER"] }, 
-  { title: "Utilisateurs", icon: Users, url: "/users", roles: ["ADMIN", "MANAGER"] },
+  { title: "Utilisateurs", icon: Users, url: "/users", roles: ["ADMIN"] },
   { title: "Rôles", icon: Shield, url: "/roles", roles: ["ADMIN"] },
   { title: "Audit & Logs", icon: ClipboardList, url: "/audit", roles: ["ADMIN"] },
   { title: "Paramètres", icon: Settings, url: "/settings", roles: ["ADMIN"] },
@@ -35,6 +36,7 @@ const navItems: NavItem[] = [
 
 const superAdminNavItems: NavItem[] = [
   { title: "Dashboard", icon: LayoutDashboard, url: "/" },
+  { title: "Entreprises", icon: Building2, url: "/entreprises" }, // Ajouté ici
   { title: "Espace privé", icon: Lock, url: "/private-space" },
   { title: "Configuration Plans", icon: Layers, url: "/plans-config" },
   { title: "Abonnements", icon: CreditCard, url: "/subscriptions" },
@@ -48,19 +50,26 @@ export function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const userRole = (() => {
+  const userData = (() => {
     try {
-      const user = JSON.parse(localStorage.getItem("user") || "{}");
-      const roleStr = typeof user?.role === 'object' ? user.role.name : user.role;
-      return (roleStr || "").toUpperCase();
-    } catch { return ""; }
+      return JSON.parse(localStorage.getItem("user") || "{}");
+    } catch { return null; }
   })();
 
+  const userRole = (() => {
+    const roleStr = typeof userData?.role === 'object' ? userData.role.name : userData?.role;
+    return (roleStr || "").toUpperCase();
+  })();
+
+  const hasPrivateAccess = userData?.hasPrivateSpaceAccess === true;
   const isSuperAdmin = userRole === "SUPERADMIN" || userRole === "SUPER_ADMIN";
 
   const currentNavItems = isSuperAdmin 
     ? superAdminNavItems 
     : navItems.filter(item => {
+        if (item.requiresPrivateAccess && !hasPrivateAccess) {
+          return false;
+        }
         if (!item.roles) return true;
         return item.roles.includes(userRole);
       });
@@ -76,7 +85,6 @@ export function Sidebar() {
         collapsed ? "w-20" : "w-64"
       )}>
       
-      {/* Header avec Logo et Toggle de réduction intégré */}
       <div className="flex items-center px-4 h-20 shrink-0 border-b border-slate-50">
         <div className={cn("flex items-center w-full transition-all", collapsed ? "justify-center" : "justify-between")}>
             <div className="flex items-center gap-3">
@@ -100,7 +108,6 @@ export function Sidebar() {
         </div>
       </div>
 
-      {/* Navigation principale */}
       <nav className="flex-1 px-3 space-y-1 overflow-y-auto py-6 custom-scrollbar">
         {currentNavItems.map((item) => {
           const isActive = location.pathname === item.url;
@@ -132,13 +139,12 @@ export function Sidebar() {
               onClick={() => navigate("/add-company")}
             >
               <Plus className="w-4 h-4" />
-              <span className="text-[11px] font-bold uppercase tracking-wider">Entreprise</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider">Nouvelle Entreprise</span>
             </Button>
           </div>
         )}
       </nav>
 
-      {/* Section Footer : Déconnexion uniquement */}
       <div className="p-3 border-t border-slate-50">
         <button
           onClick={handleLogout}

@@ -85,7 +85,7 @@ const SubscriptionHistoryPage = () => {
                 <TableHead>Action</TableHead>
                 <TableHead>Plan</TableHead>
                 <TableHead>Montant</TableHead>
-                <TableHead>Validité</TableHead>
+                <TableHead>Expire le</TableHead>
                 <TableHead className="text-right">Reçu</TableHead>
               </TableRow>
             </TableHeader>
