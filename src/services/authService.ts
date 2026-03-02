@@ -14,7 +14,8 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  role: Role; // Objet complet provenant de la relation TypeORM
+  role: Role;
+  avatarUrl?: string;
   company: {
     id: string;
     name: string;
