@@ -8,7 +8,7 @@ export interface UserProfile {
   role: Role; 
   email: string;
   createdAt: string; 
-  avatar?: string;
+  avatarUrl?: string; // Nom corrigé pour correspondre à ton entité NestJS
   company?: {
     id: string;
     name: string;
@@ -19,11 +19,11 @@ export interface OrganizationProfile {
   id: string;
   name: string;
   phone?: string;
-  createdAt: string; // Doit correspondre au @CreateDateColumn() de ton entité NestJS
+  createdAt: string;
   plan: {
     id: string;
     name: string;
-    features?: any; // trialDays supprimé
+    features?: any;
   };
   subscriptionStart?: string; 
   subscriptionEnd?: string;   
@@ -37,10 +37,15 @@ export interface ProfileResponse {
 
 const API_URL = "http://localhost:3000";
 
-const getAuthHeaders = () => ({
-  "Content-Type": "application/json",
-  "Authorization": `Bearer ${authService.getToken()}`,
-});
+const getAuthHeaders = (isMultipart = false) => {
+  const headers: Record<string, string> = {
+    "Authorization": `Bearer ${authService.getToken()}`,
+  };
+  if (!isMultipart) {
+    headers["Content-Type"] = "application/json";
+  }
+  return headers;
+};
 
 export const profileService = {
   getProfile: async (): Promise<ProfileResponse> => {
@@ -55,7 +60,6 @@ export const profileService = {
       const orgRes = await fetch(`${API_URL}/companies/me`, { headers });
       if (orgRes.ok) {
         organization = await orgRes.json();
-        // 🔹 Supprime trialDays côté front si présent par erreur
         if (organization?.plan?.trialDays) delete organization.plan.trialDays;
       }
     } catch (e) {
@@ -79,6 +83,24 @@ export const profileService = {
     return res.json();
   },
 
+  // 🔹 NOUVELLE MÉTHODE : Upload de la photo de profil
+  uploadAvatar: async (file: File): Promise<{ avatarUrl: string }> => {
+    const formData = new FormData();
+    formData.append("file", file); // "file" correspond au nom dans FileInterceptor sur NestJS
+
+    const res = await fetch(`${API_URL}/users/profile/avatar`, {
+      method: "POST",
+      headers: getAuthHeaders(true), // true pour ne pas forcer le JSON
+      body: formData,
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.message || "Erreur lors de l'upload de l'avatar");
+    }
+    return res.json();
+  },
+
   updateOrganization: async (data: { name?: string; phone?: string }): Promise<OrganizationProfile> => {
     const res = await fetch(`${API_URL}/companies/me`, {
       method: "PATCH",
@@ -91,28 +113,23 @@ export const profileService = {
       throw new Error(err.message || "Erreur mise à jour organisation");
     }
     const org = await res.json();
-    if (org?.plan?.trialDays) delete org.plan.trialDays; // sécurité
+    if (org?.plan?.trialDays) delete org.plan.trialDays;
     return org;
   },
 
   changePassword: async (currentPassword: string, newPassword: string): Promise<{ message: string }> => {
-    // ⚠️ Correction de l'URL : ajout de "/me" avant "/password"
     const res = await fetch(`${API_URL}/users/me/password`, {
       method: "PATCH",
       headers: getAuthHeaders(),
       body: JSON.stringify({ 
-        currentPassword, // Doit être identique au nom dans ChangePasswordDto
-        newPassword      // Doit être identique au nom dans ChangePasswordDto
+        currentPassword,
+        newPassword
       }),
     });
 
     if (!res.ok) {
       const err = await res.json();
-      // NestJS renvoie souvent les erreurs de validation dans un tableau "message"
       const msg = Array.isArray(err.message) ? err.message[0] : err.message;
-      
-      // Si l'erreur est "property currentPassword should not exist", 
-      // c'est que le backend a reçu la requête sur une autre route qui n'attend pas ce DTO.
       throw new Error(msg || "Erreur lors du changement de mot de passe");
     }
     
