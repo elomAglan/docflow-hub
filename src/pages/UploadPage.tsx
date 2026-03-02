@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react";
+import { createPortal } from "react-dom"; // Import indispensable pour passer outre les cadres
 import { useNavigate } from "react-router-dom";
 import {
   Upload, X, FileText, FileImage, FileVideo, File,
@@ -16,7 +17,6 @@ interface FileRow {
   id: string;
   file: File;
   categoryId: string;
-  description: string;
   tags: string;
   visibility: "private" | "public";
   status: "idle" | "uploading" | "success" | "error";
@@ -44,7 +44,7 @@ const getFileIcon = (name: string) => {
 
 const uid = () => Math.random().toString(36).slice(2);
 
-/* ─── CATEGORY SELECT ─────────────────────────────────────── */
+/* ─── CATEGORY SELECT (AVEC PORTAL & SMART POSITION) ─────── */
 
 const CategorySelect = ({
   value,
@@ -56,11 +56,47 @@ const CategorySelect = ({
   categories: Category[];
 }) => {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: 0, isUp: false });
+  const triggerRef = useRef<HTMLDivElement>(null);
+
+  const updatePosition = useCallback(() => {
+    if (triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      const menuHeight = 200; // Hauteur max estimée du menu
+
+      // On ouvre vers le haut si pas de place en bas ET assez de place en haut
+      const shouldDropUp = spaceBelow < menuHeight && spaceAbove > menuHeight;
+
+      setMenuPos({
+        top: shouldDropUp ? rect.top : rect.bottom,
+        left: rect.left,
+        width: rect.width,
+        isUp: shouldDropUp
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open) {
+      updatePosition();
+      window.addEventListener('scroll', updatePosition, true);
+      window.addEventListener('resize', updatePosition);
+    }
+    return () => {
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [open, updatePosition]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (triggerRef.current && !triggerRef.current.contains(e.target as Node)) {
+        // Vérifie aussi si le clic est sur le portal
+        const menu = document.getElementById('portal-dropdown');
+        if (menu && !menu.contains(e.target as Node)) setOpen(false);
+      }
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
@@ -69,10 +105,10 @@ const CategorySelect = ({
   const selected = categories.find(c => c.id === value);
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={triggerRef} className="relative w-full">
       <button
         type="button"
-        onClick={() => setOpen(o => !o)}
+        onClick={() => setOpen(!open)}
         className={cn(
           "flex items-center justify-between w-full px-3 py-2 text-xs rounded-lg border transition-all",
           value
@@ -80,14 +116,26 @@ const CategorySelect = ({
             : "border-dashed border-slate-300 bg-slate-50 text-slate-400"
         )}
       >
-        <span className="truncate max-w-[140px]">
+        <span className="truncate">
           {selected ? selected.name : "Choisir un dossier…"}
         </span>
-        <ChevronDown className="w-3 h-3 ml-1 shrink-0 text-slate-400" />
+        <ChevronDown className={cn("w-3 h-3 ml-1 shrink-0 text-slate-400 transition-transform", open && "rotate-180")} />
       </button>
 
-      {open && (
-        <div className="absolute z-50 top-full mt-1 w-56 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden">
+      {open && createPortal(
+        <div
+          id="portal-dropdown"
+          className={cn(
+            "fixed z-[9999] bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150",
+            menuPos.isUp ? "origin-bottom" : "origin-top"
+          )}
+          style={{
+            width: menuPos.width,
+            left: menuPos.left,
+            top: menuPos.isUp ? 'auto' : menuPos.top + 4,
+            bottom: menuPos.isUp ? (window.innerHeight - menuPos.top) + 4 : 'auto',
+          }}
+        >
           <div className="max-h-48 overflow-y-auto py-1">
             {categories.length === 0 ? (
               <p className="px-3 py-2 text-xs text-slate-400 italic">Aucune catégorie</p>
@@ -102,15 +150,14 @@ const CategorySelect = ({
                     value === cat.id ? "bg-slate-100 font-bold text-slate-900" : "text-slate-700"
                   )}
                 >
-                  <span
-                    className={cn("w-2 h-2 rounded-full shrink-0", cat.color || "bg-slate-400")}
-                  />
+                  <span className={cn("w-2 h-2 rounded-full shrink-0", cat.color || "bg-slate-400")} />
                   {cat.name}
                 </button>
               ))
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -120,7 +167,6 @@ const CategorySelect = ({
 
 export default function UploadPage() {
   const navigate = useNavigate();
-  const dropRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [rows, setRows] = useState<FileRow[]>([]);
@@ -129,7 +175,6 @@ export default function UploadPage() {
   const [uploading, setUploading] = useState(false);
   const [allDone, setAllDone] = useState(false);
 
-  // Champs globaux applicables à tous
   const [globalCategoryId, setGlobalCategoryId] = useState("");
   const [globalVisibility, setGlobalVisibility] = useState<"private" | "public">("private");
 
@@ -137,14 +182,11 @@ export default function UploadPage() {
     CategoryService.getAll().then(setCategories).catch(() => {});
   }, []);
 
-  /* ── Ajouter des fichiers ────────────────────────────────── */
-
   const addFiles = useCallback((files: FileList | File[]) => {
     const newRows: FileRow[] = Array.from(files).map(file => ({
       id: uid(),
       file,
       categoryId: globalCategoryId,
-      description: "",
       tags: "",
       visibility: globalVisibility,
       status: "idle",
@@ -153,23 +195,11 @@ export default function UploadPage() {
     setAllDone(false);
   }, [globalCategoryId, globalVisibility]);
 
-  /* ── Drag & Drop ────────────────────────────────────────── */
-
-  const onDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
-  }, [addFiles]);
-
-  /* ── Modifier une ligne ─────────────────────────────────── */
-
   const updateRow = (id: string, patch: Partial<FileRow>) =>
     setRows(prev => prev.map(r => r.id === id ? { ...r, ...patch } : r));
 
   const removeRow = (id: string) =>
     setRows(prev => prev.filter(r => r.id !== id));
-
-  /* ── Appliquer global à tous ────────────────────────────── */
 
   const applyGlobalToAll = () => {
     setRows(prev => prev.map(r => ({
@@ -177,31 +207,25 @@ export default function UploadPage() {
       categoryId: globalCategoryId || r.categoryId,
       visibility: globalVisibility,
     })));
-    toast.success("Paramètres appliqués à tous les fichiers");
+    toast.success("Paramètres appliqués à tous");
   };
 
-  /* ── Upload ─────────────────────────────────────────────── */
-
   const handleUpload = async () => {
-    const missing = rows.filter(r => !r.categoryId && r.status === "idle");
-    if (missing.length > 0) {
-      toast.error(`${missing.length} fichier(s) sans catégorie`);
-      return;
-    }
-
     const toUpload = rows.filter(r => r.status === "idle");
     if (!toUpload.length) return;
 
-    setUploading(true);
+    if (toUpload.some(r => !r.categoryId)) {
+      toast.error("Veuillez choisir une catégorie pour chaque fichier");
+      return;
+    }
 
-    // Marquer tous en "uploading"
+    setUploading(true);
     toUpload.forEach(r => updateRow(r.id, { status: "uploading" }));
 
     try {
       const filesMetadata: FileMeta[] = toUpload.map(r => ({
         filename: r.file.name,
         categoryId: r.categoryId,
-        description: r.description || undefined,
         tags: r.tags || undefined,
         visibility: r.visibility,
       }));
@@ -212,337 +236,159 @@ export default function UploadPage() {
       });
 
       toUpload.forEach(r => updateRow(r.id, { status: "success" }));
-      setAllDone(rows.every(r => r.status === "success" || toUpload.some(u => u.id === r.id)));
-      toast.success(`${toUpload.length} document(s) uploadé(s) avec succès`);
+      setAllDone(true);
+      toast.success("Documents envoyés");
     } catch (err: any) {
       toUpload.forEach(r => updateRow(r.id, { status: "error", error: err.message }));
-      toast.error(err.message || "Erreur lors de l'upload");
+      toast.error("Erreur lors de l'envoi");
     } finally {
       setUploading(false);
     }
   };
 
-  const pendingCount = rows.filter(r => r.status === "idle").length;
-  const successCount = rows.filter(r => r.status === "success").length;
-  const errorCount = rows.filter(r => r.status === "error").length;
-
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-8 md:px-10">
-
-      {/* ── HEADER ── */}
       <div className="max-w-5xl mx-auto mb-8">
-        <button
-          onClick={() => navigate(-1)}
-          className="flex items-center gap-2 text-xs font-bold uppercase text-slate-400 hover:text-slate-800 transition-colors mb-6"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Retour
+        <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-xs font-bold text-slate-400 hover:text-slate-800 mb-6">
+          <ArrowLeft className="w-3.5 h-3.5" /> RETOUR
         </button>
-
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-black uppercase tracking-tight text-slate-900">
-              Upload de documents
-            </h1>
-            <p className="mt-1 text-sm text-slate-400">
-              Ajoutez vos fichiers et configurez chacun individuellement
-            </p>
-          </div>
-
-          {rows.length > 0 && !allDone && (
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              <span className="font-bold text-slate-700">{rows.length}</span> fichier(s)
-              {errorCount > 0 && (
-                <span className="text-red-500 font-bold">· {errorCount} erreur(s)</span>
-              )}
-              {successCount > 0 && (
-                <span className="text-emerald-500 font-bold">· {successCount} envoyé(s)</span>
-              )}
-            </div>
-          )}
-        </div>
+        <h1 className="text-2xl font-black uppercase text-slate-900">Upload de documents</h1>
       </div>
 
-      <div className="max-w-5xl mx-auto space-y-5">
-
-        {/* ── ZONE DE DROP ── */}
+      <div className="max-w-5xl mx-auto space-y-6">
+        {/* DROPZONE */}
         <div
-          ref={dropRef}
           onDragOver={e => { e.preventDefault(); setIsDragging(true); }}
           onDragLeave={() => setIsDragging(false)}
-          onDrop={onDrop}
+          onDrop={e => { e.preventDefault(); setIsDragging(false); if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); }}
           onClick={() => inputRef.current?.click()}
           className={cn(
-            "relative flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed cursor-pointer transition-all py-12",
-            isDragging
-              ? "border-slate-900 bg-slate-900/5 scale-[1.01]"
-              : "border-slate-300 bg-white hover:border-slate-400 hover:bg-slate-50"
+            "relative flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed py-12 transition-all cursor-pointer",
+            isDragging ? "border-slate-900 bg-slate-100" : "border-slate-300 bg-white hover:border-slate-400"
           )}
         >
-          <div className={cn(
-            "p-4 rounded-2xl transition-all",
-            isDragging ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-400"
-          )}>
-            <Upload className="w-6 h-6" />
-          </div>
-          <div className="text-center">
-            <p className="font-bold text-slate-700 text-sm">
-              {isDragging ? "Déposez ici" : "Glissez vos fichiers ou cliquez pour parcourir"}
-            </p>
-            <p className="text-xs text-slate-400 mt-1">
-              PDF, Word, Excel, images, vidéos — taille max 50 MB par fichier
-            </p>
-          </div>
-          <input
-            ref={inputRef}
-            type="file"
-            multiple
-            className="hidden"
-            onChange={e => e.target.files && addFiles(e.target.files)}
-          />
+          <Upload className="w-8 h-8 text-slate-300" />
+          <p className="text-sm font-bold text-slate-600">Glissez ou cliquez pour ajouter des fichiers</p>
+          <input ref={inputRef} type="file" multiple className="hidden" onChange={e => e.target.files && addFiles(e.target.files)} />
         </div>
 
-        {/* ── PARAMÈTRES GLOBAUX ── */}
+        {/* GLOBAL SETTINGS */}
         {rows.length > 0 && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row gap-4 items-end shadow-sm">
-            <div className="flex-1">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">
-                Appliquer à tous
-              </p>
-              <div className="flex gap-3 flex-wrap">
-                <div className="w-56">
-                  <CategorySelect
-                    value={globalCategoryId}
-                    onChange={setGlobalCategoryId}
-                    categories={categories}
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setGlobalVisibility(v => v === "private" ? "public" : "private")}
-                  className={cn(
-                    "flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-all",
-                    globalVisibility === "private"
-                      ? "border-slate-300 text-slate-600 bg-white"
-                      : "border-blue-300 text-blue-600 bg-blue-50"
-                  )}
-                >
-                  {globalVisibility === "private"
-                    ? <><EyeOff className="w-3.5 h-3.5" /> Privé</>
-                    : <><Eye className="w-3.5 h-3.5" /> Public</>
-                  }
-                </button>
-              </div>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap gap-4 items-end shadow-sm">
+            <div className="w-56">
+              <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">Dossier Global</p>
+              <CategorySelect value={globalCategoryId} onChange={setGlobalCategoryId} categories={categories} />
             </div>
-            <button
-              type="button"
-              onClick={applyGlobalToAll}
-              className="px-4 py-2 text-xs font-bold uppercase tracking-wide rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all whitespace-nowrap"
-            >
-              Appliquer à tous
+            <div className="w-32">
+              <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">Visibilité</p>
+              <button
+                onClick={() => setGlobalVisibility(v => v === "private" ? "public" : "private")}
+                className="flex items-center gap-2 w-full px-3 py-2 rounded-lg border text-xs font-bold"
+              >
+                {globalVisibility === "private" ? <><EyeOff className="w-3.5 h-3.5" /> Privé</> : <><Eye className="w-3.5 h-3.5" /> Public</>}
+              </button>
+            </div>
+            <button onClick={applyGlobalToAll} className="px-4 py-2 text-xs font-bold bg-slate-100 rounded-lg hover:bg-slate-200 ml-auto">
+              APPLIQUER À TOUS
             </button>
           </div>
         )}
 
-        {/* ── TABLEAU DES FICHIERS ── */}
+        {/* TABLE */}
         {rows.length > 0 && (
-          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-            <table className="w-full border-collapse">
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-visible shadow-sm">
+            <table className="w-full">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase">
                   <th className="px-4 py-3 text-left">Fichier</th>
-                  <th className="px-4 py-3 text-left w-52">Catégorie</th>
-                  <th className="px-4 py-3 text-left w-48">Description</th>
-                  <th className="px-4 py-3 text-left w-40">Tags</th>
-                  <th className="px-4 py-3 text-center w-24">Visibilité</th>
+                  <th className="px-4 py-3 text-left w-64">Catégorie</th>
+                  <th className="px-4 py-3 text-left w-52">Tags</th>
+                  <th className="px-4 py-3 text-center w-28">Visibilité</th>
                   <th className="px-4 py-3 text-center w-16">Statut</th>
                   <th className="px-4 py-3 w-10" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {rows.map((row) => (
-                  <tr
-                    key={row.id}
-                    className={cn(
-                      "transition-colors",
-                      row.status === "success" && "bg-emerald-50/40",
-                      row.status === "error" && "bg-red-50/40",
-                      row.status === "uploading" && "opacity-60",
-                    )}
-                  >
-                    {/* Fichier */}
+                  <tr key={row.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-2 overflow-hidden">
                         {getFileIcon(row.file.name)}
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-slate-800 truncate max-w-[180px]">
-                            {row.file.name}
-                          </p>
+                        <div className="truncate">
+                          <p className="text-xs font-bold text-slate-800 truncate">{row.file.name}</p>
                           <p className="text-[10px] text-slate-400">{fmtSize(row.file.size)}</p>
                         </div>
                       </div>
                     </td>
-
-                    {/* Catégorie */}
                     <td className="px-4 py-3">
-                      <CategorySelect
-                        value={row.categoryId}
-                        onChange={id => updateRow(row.id, { categoryId: id })}
-                        categories={categories}
-                      />
-                      {!row.categoryId && row.status === "idle" && (
-                        <p className="text-[9px] text-red-400 mt-1 font-bold">Obligatoire</p>
-                      )}
+                      <CategorySelect value={row.categoryId} onChange={id => updateRow(row.id, { categoryId: id })} categories={categories} />
                     </td>
-
-                    {/* Description */}
-                    <td className="px-4 py-3">
-                      <input
-                        type="text"
-                        placeholder="Description…"
-                        value={row.description}
-                        onChange={e => updateRow(row.id, { description: e.target.value })}
-                        disabled={row.status !== "idle"}
-                        className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors placeholder:text-slate-300 disabled:opacity-50"
-                      />
-                    </td>
-
-                    {/* Tags */}
                     <td className="px-4 py-3">
                       <div className="relative">
                         <Tag className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-300" />
                         <input
                           type="text"
-                          placeholder="tag1, tag2…"
+                          placeholder="tags..."
                           value={row.tags}
                           onChange={e => updateRow(row.id, { tags: e.target.value })}
-                          disabled={row.status !== "idle"}
-                          className="w-full text-xs pl-7 pr-3 py-2 border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors placeholder:text-slate-300 disabled:opacity-50"
+                          className="w-full text-xs pl-7 pr-2 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 bg-slate-50"
                         />
                       </div>
                     </td>
-
-                    {/* Visibilité */}
                     <td className="px-4 py-3 text-center">
                       <button
-                        type="button"
-                        onClick={() => updateRow(row.id, {
-                          visibility: row.visibility === "private" ? "public" : "private"
-                        })}
-                        disabled={row.status !== "idle"}
-                        className={cn(
-                          "inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold border transition-all disabled:opacity-50",
-                          row.visibility === "private"
-                            ? "border-slate-200 bg-slate-50 text-slate-500"
-                            : "border-blue-200 bg-blue-50 text-blue-600"
-                        )}
+                        onClick={() => updateRow(row.id, { visibility: row.visibility === "private" ? "public" : "private" })}
+                        className={cn("inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-bold border transition-all", row.visibility === "private" ? "border-slate-200 text-slate-500" : "border-blue-200 bg-blue-50 text-blue-600")}
                       >
-                        {row.visibility === "private"
-                          ? <><EyeOff className="w-3 h-3" /> Privé</>
-                          : <><Eye className="w-3 h-3" /> Public</>
-                        }
+                        {row.visibility === "private" ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        {row.visibility === "private" ? "PRIVÉ" : "PUBLIC"}
                       </button>
                     </td>
-
-                    {/* Statut */}
                     <td className="px-4 py-3 text-center">
-                      {row.status === "idle" && (
-                        <span className="w-2 h-2 rounded-full bg-slate-300 inline-block" />
-                      )}
-                      {row.status === "uploading" && (
-                        <Loader2 className="w-4 h-4 animate-spin text-slate-400 inline" />
-                      )}
-                      {row.status === "success" && (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-500 inline" />
-                      )}
-                      {row.status === "error" && (
-                        <span title={row.error}>
-                          <AlertCircle className="w-4 h-4 text-red-500 inline" />
-                        </span>
-                      )}
+                      {row.status === "idle" && <div className="w-2 h-2 rounded-full bg-slate-200 mx-auto" />}
+                      {row.status === "uploading" && <Loader2 className="w-4 h-4 animate-spin text-blue-500 mx-auto" />}
+                      {row.status === "success" && <CheckCircle2 className="w-4 h-4 text-emerald-500 mx-auto" />}
+                      {row.status === "error" && <AlertCircle className="w-4 h-4 text-red-500 mx-auto" />}
                     </td>
-
-                    {/* Supprimer */}
-                    <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => removeRow(row.id)}
-                        disabled={row.status === "uploading"}
-                        className="p-1.5 rounded-lg hover:bg-red-50 text-slate-300 hover:text-red-500 transition-colors disabled:opacity-30"
-                      >
-                        <X className="w-3.5 h-3.5" />
+                    <td className="px-4 py-3 text-right">
+                      <button onClick={() => removeRow(row.id)} className="p-1 hover:text-red-500 text-slate-300">
+                        <X className="w-4 h-4" />
                       </button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-
-            {/* Footer table */}
-            <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-3 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => inputRef.current?.click()}
-                className="flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-700 transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" /> Ajouter des fichiers
-              </button>
-              <button
-                type="button"
-                onClick={() => setRows(prev => prev.filter(r => r.status !== "success"))}
-                className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-red-500 transition-colors"
-              >
-                <Trash2 className="w-3 h-3" /> Vider les envoyés
-              </button>
-            </div>
           </div>
         )}
 
-        {/* ── BOUTON UPLOAD ── */}
-        {pendingCount > 0 && (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={handleUpload}
-              disabled={uploading || pendingCount === 0}
-              className={cn(
-                "flex items-center gap-2 px-8 py-3 rounded-xl font-bold text-sm uppercase tracking-wide transition-all shadow-md",
-                uploading
-                  ? "bg-slate-300 text-slate-500 cursor-not-allowed"
-                  : "bg-slate-900 text-white hover:bg-slate-700 active:scale-95"
-              )}
-            >
-              {uploading ? (
-                <><Loader2 className="w-4 h-4 animate-spin" /> Envoi en cours…</>
-              ) : (
-                <><Upload className="w-4 h-4" /> Envoyer {pendingCount} fichier{pendingCount > 1 ? "s" : ""}</>
-              )}
+        {/* FOOTER ACTIONS */}
+        <div className="flex justify-between items-center">
+          {rows.length > 0 && (
+            <button onClick={() => setRows([])} className="text-xs font-bold text-slate-400 hover:text-red-500 flex items-center gap-1">
+              <Trash2 className="w-3.5 h-3.5" /> VIDER LA LISTE
             </button>
-          </div>
-        )}
+          )}
+          
+          {rows.some(r => r.status === "idle") && (
+            <button
+              onClick={handleUpload}
+              disabled={uploading}
+              className="px-10 py-3 bg-slate-900 text-white rounded-xl font-bold text-sm hover:bg-slate-800 disabled:bg-slate-300 transition-all shadow-lg"
+            >
+              {uploading ? "ENVOI EN COURS..." : `ENVOYER ${rows.filter(r => r.status === "idle").length} FICHIERS`}
+            </button>
+          )}
+        </div>
 
-        {/* ── SUCCÈS FINAL ── */}
-        {allDone && rows.length > 0 && rows.every(r => r.status === "success") && (
-          <div className="flex flex-col items-center gap-4 py-10 bg-white rounded-2xl border border-emerald-200">
-            <div className="p-4 rounded-2xl bg-emerald-50">
-              <CheckCircle2 className="w-10 h-10 text-emerald-500" />
-            </div>
-            <div className="text-center">
-              <p className="font-black text-slate-900 text-lg">Tous les fichiers ont été envoyés !</p>
-              <p className="text-sm text-slate-400 mt-1">{rows.length} document(s) ajouté(s) avec succès</p>
-            </div>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setRows([])}
-                className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors"
-              >
-                Nouvel upload
-              </button>
-              <button
-                onClick={() => navigate(-1)}
-                className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-700 transition-colors"
-              >
-                Retour aux documents
-              </button>
+        {allDone && (
+          <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-8 text-center animate-in fade-in slide-in-from-bottom-4">
+            <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
+            <h2 className="text-lg font-black text-slate-900 uppercase">Terminé !</h2>
+            <p className="text-sm text-slate-600 mb-6">Tous vos documents ont été traités avec succès.</p>
+            <div className="flex gap-4 justify-center">
+              <button onClick={() => setRows([])} className="px-6 py-2 bg-white border border-emerald-200 rounded-xl text-xs font-bold text-emerald-700">NOUVEL UPLOAD</button>
+              <button onClick={() => navigate(-1)} className="px-6 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold">RETOUR</button>
             </div>
           </div>
         )}
