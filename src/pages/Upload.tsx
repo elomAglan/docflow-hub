@@ -318,7 +318,7 @@ export default function Upload() {
                   <div className="flex-1">
                     <p className="text-[10px] font-black uppercase text-slate-800">Mode Privé</p>
                     <p className="text-[9px] text-slate-500 font-medium uppercase mt-0.5">
-                      {isPrivate ? "Confidentiel — admin uniquement" : "Visible par le departement"}
+                      {isPrivate ? "Confidentiel — admin & manager" : "Visible par le departement"}
                     </p>
                   </div>
                   <Checkbox checked={isPrivate} className="rounded-md" />
