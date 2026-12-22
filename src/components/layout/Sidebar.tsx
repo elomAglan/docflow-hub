@@ -5,14 +5,16 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { useNavigate, NavLink, useLocation } from "react-router-dom";
 import { authService } from "@/services/authService";
+import { isSuperAdminRole, normalizeRole } from "@/lib/roles";
 
 interface NavItem {
   title: string;
-  icon: React.ComponentType<any>;
+  icon: LucideIcon;
   url: string;
   roles?: string[]; 
   requiresPrivateAccess?: boolean;
@@ -50,19 +52,11 @@ export function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const userData = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "{}");
-    } catch { return null; }
-  })();
-
-  const userRole = (() => {
-    const roleStr = typeof userData?.role === 'object' ? userData.role.name : userData?.role;
-    return (roleStr || "").toUpperCase();
-  })();
+  const userData = authService.getUser();
+  const userRole = normalizeRole(userData?.role);
 
   const hasPrivateAccess = userData?.hasPrivateSpaceAccess === true;
-  const isSuperAdmin = userRole === "SUPERADMIN" || userRole === "SUPER_ADMIN";
+  const isSuperAdmin = isSuperAdminRole(userRole);
 
   const currentNavItems = isSuperAdmin 
     ? superAdminNavItems 
@@ -74,10 +68,7 @@ export function Sidebar() {
         return item.roles.includes(userRole);
       });
 
-  const handleLogout = () => {
-    authService.logout();
-    navigate("/login");
-  };
+  const handleLogout = () => authService.logout();
 
   return (
     <aside className={cn(

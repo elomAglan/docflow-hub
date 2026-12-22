@@ -4,8 +4,7 @@ import { Bell, Search, User, LogOut, Plus, X, FileText, ChevronDown } from "luci
 import { authService } from "@/services/authService";
 import { documentService, Document } from "@/services/document.service";
 import { cn } from "@/lib/utils";
-
-const API_URL = "http://localhost:3000";
+import { avatarSrc } from "@/lib/api";
 
 export function Topbar() {
   const navigate = useNavigate();
@@ -19,9 +18,7 @@ export function Topbar() {
   const searchRef = useRef<HTMLDivElement>(null);
   const user = authService.getUser();
   const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : "?";
-  const avatarUrl = user?.avatarUrl
-    ? `${API_URL}/users/profile/avatar/${user.avatarUrl.split('?')[0]}`
-    : null;
+  const avatarUrl = avatarSrc(user?.avatarUrl);
 
   useEffect(() => {
     const fetchDocs = async () => {
@@ -29,7 +26,7 @@ export function Topbar() {
         const docs = await documentService.getAll();
         setAllDocs(docs);
       } catch (err) {
-        console.error("Erreur palette:", err);
+        if (import.meta.env.DEV) console.error("Recherche rapide indisponible :", err);
       }
     };
     fetchDocs();

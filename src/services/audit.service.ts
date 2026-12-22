@@ -1,37 +1,6 @@
 // @/services/audit.service.ts
-import axios from "axios";
+import { api } from "@/lib/api";
 
-// -----------------------------
-// Axios Instance
-// -----------------------------
-const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost:3000",
-  headers: {
-    "Content-Type": "application/json",
-  },
-});
-
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token") || localStorage.getItem("access_token");
-  if (token && config.headers) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      console.error("401 Unauthorized - Token manquant ou expiré");
-    }
-    return Promise.reject(error);
-  }
-);
-
-// -----------------------------
-// Types & Interfaces
-// -----------------------------
 export enum AuditAction {
   CREATE = "CREATE",
   UPDATE = "UPDATE",
@@ -68,7 +37,7 @@ export interface AuditLog {
   departmentName?: string;
   action: AuditAction;
   severity: AuditSeverity;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   archived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -105,7 +74,7 @@ export const AuditService = {
    * Récupère tous les logs avec filtres optionnels
    */
   getAll: (filters: AuditFilters = {}) => {
-    const params: any = {
+    const params: Record<string, string | number | boolean> = {
       page: filters.page ?? 1,
       limit: filters.limit ?? 20,
     };

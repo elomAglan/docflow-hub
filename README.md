@@ -1,73 +1,100 @@
-# Welcome to your Lovable project
+# DocFlow Hub
 
-## Project info
+[![CI](https://github.com/elomAglan/docflow-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/elomAglan/docflow-hub/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/elomAglan/docflow-hub/actions/workflows/codeql.yml/badge.svg)](https://github.com/elomAglan/docflow-hub/actions/workflows/codeql.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**URL**: https://lovable.dev/projects/578f4807-709a-48c7-8b37-9d07e08ebc7e
+Interface web de **DocFlow**, une plateforme de gestion documentaire multi-entreprises :
+documents, catégories, départements, espace privé, corbeille, archives, journal d'audit, rôles et abonnements.
 
-## How can I edit this code?
+L'API se trouve dans le dépôt [Docflow_Backend](https://github.com/elomAglan/Docflow_Backend) (NestJS).
 
-There are several ways of editing your application.
+## Stack
 
-**Use Lovable**
+| Domaine | Outils |
+| --- | --- |
+| Application | React 18, TypeScript, React Router 7 |
+| Build | Vite 8 |
+| Interface | Tailwind CSS, shadcn/ui (Radix UI), lucide-react, sonner |
+| Données | axios (client unique), TanStack Query |
+| Aperçus | mammoth (Word), SheetJS (Excel), DOMPurify |
+| Qualité | ESLint, Vitest, Testing Library, GitHub Actions, CodeQL |
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/578f4807-709a-48c7-8b37-9d07e08ebc7e) and start prompting.
+## Démarrage
 
-Changes made via Lovable will be committed automatically to this repo.
+Prérequis : Node.js ≥ 20.19 et l'API DocFlow lancée (par défaut sur `http://localhost:3000`).
 
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
-
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+```bash
+git clone https://github.com/elomAglan/docflow-hub.git
+cd docflow-hub
+npm ci
+cp .env.example .env    # puis ajustez VITE_API_URL
+npm run dev             # http://localhost:8080
 ```
 
-**Edit a file directly in GitHub**
+## Configuration
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+| Variable | Description | Défaut |
+| --- | --- | --- |
+| `VITE_API_URL` | URL de l'API, sans slash final | `http://localhost:3000` en développement ; **obligatoire en production** |
 
-**Use GitHub Codespaces**
+Les variables `VITE_*` sont intégrées au bundle au moment du build : n'y mettez jamais de secret.
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+## Scripts
 
-## What technologies are used for this project?
+| Commande | Rôle |
+| --- | --- |
+| `npm run dev` | Serveur de développement |
+| `npm run build` | Build de production dans `dist/` |
+| `npm run preview` | Sert le build localement |
+| `npm run typecheck` | Vérification TypeScript |
+| `npm run lint` | ESLint |
+| `npm test` | Tests unitaires et de composants (Vitest) |
+| `npm run check` | Tout ce qui précède, comme la CI |
 
-This project is built with:
+## Architecture
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+```
+src/
+├── config/env.ts          URL de l'API (VITE_API_URL)
+├── lib/
+│   ├── api.ts             client axios unique : jeton, erreurs lisibles, session expirée (401)
+│   ├── session.ts         lecture/écriture de la session (localStorage)
+│   ├── roles.ts           normalisation des rôles et groupes d'accès
+│   ├── navigation.ts      redirection sûre après connexion
+│   └── preview.ts         aperçus de documents sécurisés (HTML nettoyé, types MIME imposés)
+├── services/              un module par ressource de l'API
+├── components/            mise en page, garde de routes, ErrorBoundary, composants shadcn/ui
+├── pages/                 écrans, chargés à la demande (React.lazy)
+└── test/                  configuration des tests
+```
 
-## How can I deploy this project?
+Principes :
 
-Simply open [Lovable](https://lovable.dev/projects/578f4807-709a-48c7-8b37-9d07e08ebc7e) and click on Share -> Publish.
+- **Un seul client HTTP** (`lib/api.ts`). Aucun service n'écrit d'URL ni de jeton en dur.
+- **Contrôle d'accès** : `ProtectedRoute` masque les écrans selon le rôle. La sécurité réelle reste côté API, qui vérifie chaque requête.
+- **Documents non fiables** : le HTML produit à partir des fichiers Word et Excel passe par DOMPurify. Les aperçus intégrés sont limités aux PDF et aux images, avec un type MIME imposé, pour qu'un fichier piégé (HTML, SVG) ne s'exécute jamais dans l'application.
+- **Performance** : routes chargées à la demande ; mammoth et SheetJS ne se chargent qu'à l'ouverture d'un aperçu.
 
-## Can I connect a custom domain to my Lovable project?
+## Rôles
 
-Yes, you can!
+| Rôle | Accès |
+| --- | --- |
+| `SUPER_ADMIN` | Entreprises, plans, abonnements, plus tous les écrans d'administration |
+| `ADMIN` | Utilisateurs, départements, rôles, journal d'audit |
+| `MANAGER` | Utilisateurs et départements |
+| `USER` | Documents, catégories, espace privé (si autorisé), profil |
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+## Déploiement
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+L'application est un site statique (`dist/`). Elle se déploie sur n'importe quel hébergeur qui renvoie `index.html` pour les routes inconnues.
+Le fichier `vercel.json` configure Vercel : réécriture SPA, cache long des assets et en-têtes de sécurité.
+Pensez à définir `VITE_API_URL` dans les variables d'environnement du projet.
+
+## Contribuer
+
+Voir [CONTRIBUTING.md](CONTRIBUTING.md). Pour signaler une faille, voir [SECURITY.md](SECURITY.md).
+
+## Licence
+
+[MIT](LICENSE) © Elom AGLAN

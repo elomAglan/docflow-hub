@@ -1,4 +1,6 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
+import type { Plan } from "@/types/plan";
+import { plansService } from "@/services/plan.service";
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -46,7 +48,7 @@ export default function Settings() {
   const [storageUsed, setStorageUsed] = useState(0); // En Octets
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [plans, setPlans] = useState<any[]>([]);
+  const [plans, setPlans] = useState<Plan[]>([]);
   const [showPlans, setShowPlans] = useState(false);
 
   const [formData, setFormData] = useState({
@@ -82,8 +84,7 @@ export default function Settings() {
       }
 
       // 3. Charger les plans
-      const res = await fetch('http://localhost:3000/plans');
-      if (res.ok) setPlans(await res.json());
+      setPlans(await plansService.getPlans());
     } catch (err) {
       toast.error("Erreur de synchronisation des données");
     } finally {
@@ -99,7 +100,7 @@ export default function Settings() {
   const storageMetrics = useMemo(() => {
     // On essaie de trouver la limite (soit direct, soit dans plan)
     // Note : On gère si la limite est en Go (nombre simple) ou Octets (grand nombre)
-    let limitValue = company?.plan?.storageLimit || (company?.plan as any)?.limit || 0;
+    const limitValue = company?.plan?.storageLimit || (company?.plan as { limit?: number } | undefined)?.limit || 0;
     
     // Si la limite est < 1000000, on considère que c'est des Go, on convertit en Octets pour le calcul
     const limitInBytes = limitValue < 1000000 ? limitValue * Math.pow(1024, 3) : limitValue;
@@ -373,7 +374,7 @@ export default function Settings() {
                       <p className="text-[10px] font-bold text-slate-400 uppercase flex flex-wrap gap-1">
                         <span>{p.maxUsers || '∞'} USERS</span>
                         <span className="text-slate-200">•</span>
-                        <span>{p.maxDepartments || p.departments || '0'} DEPTS</span>
+                        <span>{p.maxDepartments || '0'} DEPTS</span>
                         <span className="text-slate-200">•</span>
                         <span>{displayLimit}</span>
                       </p>

@@ -1,17 +1,4 @@
-// @/services/document.service.ts
-
-const API_BASE_URL = 'http://localhost:3000';
-
-const getAuthToken = (): string | null =>
-  localStorage.getItem('token') || localStorage.getItem('access_token');
-
-const getAuthHeaders = (isFormData = false): HeadersInit => {
-  const token = getAuthToken();
-  const headers: Record<string, string> = {};
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-  if (!isFormData) headers['Content-Type'] = 'application/json';
-  return headers;
-};
+import { api, unwrap } from "@/lib/api";
 
 /* ─── TYPES ──────────────────────────────────────────────── */
 
@@ -127,109 +114,48 @@ export const documentService = {
   },
 
   // ── Lecture ──────────────────────────────────────────────────
-  getAll: async (): Promise<Document[]> => {
-    const res = await fetch(`${API_BASE_URL}/documents`, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error('Impossible de récupérer les documents');
-    return res.json();
-  },
+  getAll: (): Promise<Document[]> => api.get<Document[]>("/documents").then(unwrap),
 
-  findArchived: async (): Promise<Document[]> => {
-    const res = await fetch(`${API_BASE_URL}/documents/archived`, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error('Impossible de récupérer les documents archivés');
-    return res.json();
-  },
+  findArchived: (): Promise<Document[]> => api.get<Document[]>("/documents/archived").then(unwrap),
 
-  findTrash: async (): Promise<Document[]> => {
-    const res = await fetch(`${API_BASE_URL}/documents/trash`, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error('Impossible de récupérer la corbeille');
-    return res.json();
-  },
+  findTrash: (): Promise<Document[]> => api.get<Document[]>("/documents/trash").then(unwrap),
 
-  getById: async (id: string): Promise<Document> => {
-    const res = await fetch(`${API_BASE_URL}/documents/${id}`, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error('Document non trouvé');
-    return res.json();
-  },
+  getById: (id: string): Promise<Document> => api.get<Document>(`/documents/${id}`).then(unwrap),
 
-  downloadFile: async (id: string): Promise<Blob> => {
-    const res = await fetch(`${API_BASE_URL}/documents/${id}/file`, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error('Erreur de téléchargement');
-    return res.blob();
-  },
+  downloadFile: (id: string): Promise<Blob> =>
+    api.get<Blob>(`/documents/${id}/file`, { responseType: "blob" }).then(unwrap),
 
   // ── Modification ─────────────────────────────────────────────
-  update: async (id: string, payload: UpdateDocumentPayload): Promise<Document> => {
-    const res = await fetch(`${API_BASE_URL}/documents/${id}`, {
-      method: 'PATCH',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      const e: any = new Error(err.message || 'Impossible de mettre à jour le document');
-      e.response = { data: err, status: res.status };
-      throw e;
-    }
-    return res.json();
-  },
+  update: (id: string, payload: UpdateDocumentPayload): Promise<Document> =>
+    api.patch<Document>(`/documents/${id}`, payload).then(unwrap),
 
   // ── Suppression / Restauration ───────────────────────────────
   delete: async (id: string): Promise<void> => {
-    const res = await fetch(`${API_BASE_URL}/documents/${id}`, {
-      method: 'DELETE', headers: getAuthHeaders(),
-    });
-    if (!res.ok) throw new Error('Impossible de supprimer le document');
+    await api.delete(`/documents/${id}`);
   },
 
   restore: async (id: string): Promise<void> => {
-    const res = await fetch(`${API_BASE_URL}/documents/${id}/restore`, {
-      method: 'PATCH', headers: getAuthHeaders(),
-    });
-    if (!res.ok) throw new Error('Impossible de restaurer le document');
+    await api.patch(`/documents/${id}/restore`);
   },
 
   permanentDelete: async (id: string): Promise<void> => {
-    const res = await fetch(`${API_BASE_URL}/documents/${id}/permanent`, {
-      method: 'DELETE', headers: getAuthHeaders(),
-    });
-    if (!res.ok) throw new Error('Impossible de supprimer définitivement');
+    await api.delete(`/documents/${id}/permanent`);
   },
 
   archive: async (id: string): Promise<void> => {
-    const res = await fetch(`${API_BASE_URL}/documents/${id}/archive`, {
-      method: 'PATCH', headers: getAuthHeaders(),
-    });
-    if (!res.ok) throw new Error("Impossible d'archiver le document");
+    await api.patch(`/documents/${id}/archive`);
   },
 
   restoreArchive: async (id: string): Promise<void> => {
-    const res = await fetch(`${API_BASE_URL}/documents/${id}/restore-archive`, {
-      method: 'PATCH', headers: getAuthHeaders(),
-    });
-    if (!res.ok) throw new Error("Impossible de restaurer depuis l'archive");
+    await api.patch(`/documents/${id}/restore-archive`);
   },
 
-  getCategories: async (): Promise<Category[]> => {
-    const res = await fetch(`${API_BASE_URL}/categories`, { headers: getAuthHeaders() });
-    if (!res.ok) throw new Error('Impossible de récupérer les catégories');
-    return res.json();
-  },
+  getCategories: (): Promise<Category[]> => api.get<Category[]>("/categories").then(unwrap),
 };
 
 /* ─── HELPER INTERNE ─────────────────────────────────────── */
 
-async function _postUpload(formData: FormData) {
-  const token = localStorage.getItem('token') || localStorage.getItem('access_token');
-  const res = await fetch(`${API_BASE_URL}/documents/upload`, {
-    method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    body: formData,
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    const e: any = new Error(err.message || "Erreur lors de l'upload");
-    e.response = { data: err, status: res.status };
-    throw e;
-  }
-  return res.json();
+function _postUpload(formData: FormData) {
+  // Content-Type multipart (avec sa « boundary ») est fixé automatiquement par le navigateur
+  return api.post("/documents/upload", formData).then(unwrap);
 }

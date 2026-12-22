@@ -1,4 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
+import type { UpdateDocumentPayload } from '@/services/document.service';
+import { getErrorMessage } from "@/lib/api";
+import { documentToSafeHtml, inlineObjectUrl } from '@/lib/preview';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -190,59 +193,22 @@ export default function Documents() {
     setPreviewContent(null);
     try {
       const blob = await documentService.downloadFile(doc.id);
-      const ext = doc.originalName?.split('.').pop()?.toLowerCase();
-      
-      if (['doc', 'docx'].includes(ext || '')) {
-        // Pour les fichiers Word, convertir en HTML avec mammoth
-        try {
-          const { convertToHtml } = await import('mammoth');
-          const arrayBuffer = await blob.arrayBuffer();
-          const result = await convertToHtml({ arrayBuffer });
-          setPreviewContent(result.value);
-        } catch (error) {
-          console.error('Erreur lors de la conversion du document Word', error);
-          toast.error("Impossible de convertir le document Word");
-          setPreviewDoc(null);
-          setIsPreviewLoading(false);
-          return;
-        }
-      } else if (['xls', 'xlsx', 'csv'].includes(ext || '')) {
-        // Pour les fichiers Excel/CSV, convertir en HTML avec xlsx
-        try {
-          const XLSX = await import('xlsx');
-          const arrayBuffer = await blob.arrayBuffer();
-          const workbook = XLSX.read(arrayBuffer, { type: 'array' });
-          
-          let htmlContent = '<div class="space-y-6">';
-          
-          workbook.SheetNames.forEach((sheetName, index) => {
-            const worksheet = workbook.Sheets[sheetName];
-            const html = XLSX.utils.sheet_to_html(worksheet);
-            htmlContent += `
-              <div>
-                <h3 class="text-lg font-semibold mb-3 text-slate-800">${sheetName}</h3>
-                <div class="overflow-x-auto">
-                  ${html}
-                </div>
-              </div>
-            `;
-            if (index < workbook.SheetNames.length - 1) {
-              htmlContent += '<hr class="my-6 border-slate-200" />';
-            }
-          });
-          
-          htmlContent += '</div>';
-          setPreviewContent(htmlContent);
-        } catch (error) {
-          console.error('Erreur lors de la conversion du fichier Excel', error);
-          toast.error("Impossible de convertir le fichier Excel");
-          setPreviewDoc(null);
-          setIsPreviewLoading(false);
-          return;
-        }
+      let html: string | null;
+      try {
+        html = await documentToSafeHtml(blob, doc.originalName);
+      } catch (error) {
+        if (import.meta.env.DEV) console.error("Conversion de l'aperçu impossible", error);
+        toast.error("Impossible de convertir ce document pour l'aperçu");
+        setPreviewDoc(null);
+        setIsPreviewLoading(false);
+        return;
+      }
+
+      if (html !== null) {
+        setPreviewContent(html);
       } else {
-        // Pour les autres types de fichiers, créer une URL blob
-        const url = window.URL.createObjectURL(blob);
+        // PDF et images : URL blob au type MIME imposé ; autres formats : pas d'aperçu intégré
+        const url = inlineObjectUrl(blob, doc.originalName);
         if (previewUrl) window.URL.revokeObjectURL(previewUrl);
         setPreviewUrl(url);
       }
@@ -361,7 +327,7 @@ export default function Documents() {
     }
 
     try {
-      const updatePayload: any = { 
+      const updatePayload: UpdateDocumentPayload = { 
         originalName: fullNewName, 
         categoryId: newCategory, 
         tags: newTags 
@@ -376,8 +342,8 @@ export default function Documents() {
       toast.success('Document mis à jour');
       fetchDocuments();
       setEditingDoc(null);
-    } catch (error: any) { 
-      const errorMsg = error.response?.data?.message || "Erreur lors de la mise à jour";
+    } catch (error) { 
+      const errorMsg = getErrorMessage(error, "Erreur lors de la mise à jour");
       toast.error(errorMsg); 
     }
   };
@@ -656,17 +622,17 @@ export default function Documents() {
                               dangerouslySetInnerHTML={{ __html: previewContent }}
                             />
                         </div>
-                    ) : previewUrl ? (
+                    ) : previewDoc ? (
                         (() => {
                             const ext = previewDoc.originalName?.split('.').pop()?.toLowerCase() || '';
-                            if (['jpg', 'jpeg', 'png', 'webp', 'svg'].includes(ext)) {
+                            if (previewUrl && ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'].includes(ext)) {
                                 return (
                                     <div className="flex items-center justify-center min-w-full min-h-full p-8">
                                         <img src={previewUrl} alt={previewDoc.originalName} className="max-w-full max-h-full object-contain shadow-2xl bg-white p-2" />
                                     </div>
                                 );
                             }
-                            if (ext === 'pdf') {
+                            if (previewUrl && ext === 'pdf') {
                                 return (
                                     <div className="w-full h-full flex items-center justify-center p-4">
                                       <iframe src={`${previewUrl}#toolbar=1`} className="w-full h-full border-none bg-white rounded-lg shadow-inner" title="Aperçu" />

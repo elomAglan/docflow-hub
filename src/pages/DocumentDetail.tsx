@@ -1,62 +1,113 @@
-import { PageHeader } from '@/components/layout/PageHeader';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Download, Edit, Share2, Trash2, Clock, User, FileText } from 'lucide-react';
-import { mockDocuments, mockAuditEvents } from '@/lib/mockData';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { Clock, Download, FileText, Loader2, Trash2, User } from "lucide-react";
+import { toast } from "sonner";
+
+import { PageHeader } from "@/components/layout/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { getErrorMessage, saveBlob } from "@/lib/api";
+import { formatBytes } from "@/lib/format";
+import { documentService, type Document } from "@/services/document.service";
+import { AuditService, type AuditLog } from "@/services/audit.service";
+
+const dateTime = (value?: string) =>
+  value
+    ? new Date(value).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })
+    : "—";
 
 export default function DocumentDetail() {
-  const { id } = useParams();
+  const { id = "" } = useParams();
   const navigate = useNavigate();
-  const document = mockDocuments.find((doc) => doc.id === id);
+  const [document, setDocument] = useState<Document | null>(null);
+  const [history, setHistory] = useState<AuditLog[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+
+    Promise.allSettled([documentService.getById(id), AuditService.getByDocument(id, 1, 20)]).then(
+      ([doc, audit]) => {
+        if (cancelled) return;
+        setDocument(doc.status === "fulfilled" ? doc.value : null);
+        setHistory(audit.status === "fulfilled" ? audit.value.data : []);
+        setLoading(false);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  const handleDownload = async () => {
+    if (!document) return;
+    setBusy(true);
+    try {
+      saveBlob(await documentService.downloadFile(document.id), document.originalName || "document");
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Téléchargement impossible"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!document) return;
+    setBusy(true);
+    try {
+      await documentService.delete(document.id);
+      toast.success("Document placé dans la corbeille");
+      navigate("/documents");
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Suppression impossible"));
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex h-64 items-center justify-center text-muted-foreground" role="status">
+        <Loader2 className="h-6 w-6 animate-spin" aria-hidden />
+        <span className="sr-only">Chargement du document…</span>
+      </div>
+    );
+  }
 
   if (!document) {
     return (
       <div className="p-6">
         <Card>
           <CardContent className="p-12 text-center">
-            <FileText className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
-            <h3 className="text-lg font-semibold mb-2">Document non trouvé</h3>
-            <Button onClick={() => navigate('/documents')}>
-              Retour aux documents
-            </Button>
+            <FileText className="mx-auto mb-4 h-12 w-12 text-muted-foreground" aria-hidden />
+            <h3 className="mb-2 text-lg font-semibold">Document introuvable</h3>
+            <p className="mb-4 text-sm text-muted-foreground">Il a peut-être été supprimé, ou vous n'y avez pas accès.</p>
+            <Button onClick={() => navigate("/documents")}>Retour aux documents</Button>
           </CardContent>
         </Card>
       </div>
     );
   }
 
-  const formatFileSize = (bytes: number) => {
-    if (bytes < 1024) return bytes + ' B';
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(2) + ' KB';
-    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
-  };
+  const title = document.originalName || "Document sans nom";
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-6">
       <PageHeader
-        title={document.title}
-        description={document.description || 'Détails du document'}
+        title={title}
+        description={document.description || "Détails du document"}
         actions={
           <>
-
-                <Button variant="outline" className="gap-2" onClick={() => navigate('/documents')}>
-        ← Retour
-      </Button>
-            <Button variant="outline" className="gap-2">
-              <Edit className="w-4 h-4" />
-              Modifier
+            <Button variant="outline" onClick={() => navigate("/documents")}>
+              ← Retour
             </Button>
-            <Button variant="outline" className="gap-2">
-              <Share2 className="w-4 h-4" />
-              Partager
-            </Button>
-            <Button variant="outline" className="gap-2">
-              <Download className="w-4 h-4" />
+            <Button variant="outline" className="gap-2" onClick={handleDownload} disabled={busy}>
+              <Download className="h-4 w-4" aria-hidden />
               Télécharger
             </Button>
-            <Button variant="destructive" className="gap-2">
-              <Trash2 className="w-4 h-4" />
+            <Button variant="destructive" className="gap-2" onClick={handleDelete} disabled={busy}>
+              <Trash2 className="h-4 w-4" aria-hidden />
               Supprimer
             </Button>
           </>
@@ -64,124 +115,74 @@ export default function DocumentDetail() {
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Preview */}
-        <div className="lg:col-span-2">
-          <Card className="shadow-card">
-            <CardContent className="p-0">
-              <div className="aspect-[16/10] bg-muted rounded-t-xl overflow-hidden">
-                <img
-                  src={document.previewUrl}
-                  alt={document.title}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="p-6">
-                <h3 className="font-semibold mb-2">Aperçu du document</h3>
-                <p className="text-sm text-muted-foreground">
-                  Prévisualisation de {document.title}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Metadata */}
-        <div className="space-y-6">
-          <Card className="shadow-card">
-            <CardHeader>
-              <CardTitle>Informations</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <label className="text-sm font-medium text-muted-foreground">Type</label>
-                <p className="text-sm mt-1 uppercase">{document.type}</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-muted-foreground">Taille</label>
-                <p className="text-sm mt-1">{formatFileSize(document.size)}</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-muted-foreground">Catégorie</label>
-                <p className="text-sm mt-1">{document.category || 'Non classé'}</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-muted-foreground">Tags</label>
-                <div className="flex flex-wrap gap-2 mt-2">
+        <Card className="shadow-card lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Informations</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <Info label="Type">{(document.mime || document.type || "—").toUpperCase()}</Info>
+            <Info label="Taille">{document.size ? formatBytes(document.size) : "—"}</Info>
+            <Info label="Catégorie">{document.category?.name || "Non classé"}</Info>
+            <Info label="Département">{document.department?.name || "—"}</Info>
+            <Info label="Visibilité">{document.visibility === "private" ? "Privé" : "Public"}</Info>
+            <Info label="Créé le">{dateTime(document.createdAt)}</Info>
+            <Info label="Modifié le">{dateTime(document.updatedAt)}</Info>
+            <Info label="Propriétaire">
+              <span className="flex items-center gap-2">
+                <User className="h-4 w-4 text-primary" aria-hidden />
+                {document.owner?.name || "—"}
+              </span>
+            </Info>
+            {document.tags?.length ? (
+              <div className="sm:col-span-2">
+                <p className="text-sm font-medium text-muted-foreground">Tags</p>
+                <div className="mt-2 flex flex-wrap gap-2">
                   {document.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="px-2 py-1 text-xs rounded-md bg-primary/10 text-primary"
-                    >
+                    <span key={tag} className="rounded-md bg-primary/10 px-2 py-1 text-xs text-primary">
                       {tag}
                     </span>
                   ))}
                 </div>
               </div>
-              <div>
-                <label className="text-sm font-medium text-muted-foreground">Propriétaire</label>
-                <div className="flex items-center gap-2 mt-2">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                    <User className="w-4 h-4 text-primary" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">{document.owner.name}</p>
-                    <p className="text-xs text-muted-foreground">{document.owner.email}</p>
-                  </div>
-                </div>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-muted-foreground">Créé le</label>
-                <p className="text-sm mt-1">
-                  {new Date(document.createdAt).toLocaleDateString('fr-FR', {
-                    year: 'numeric',
-                    month: 'long',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })}
-                </p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-muted-foreground">Modifié le</label>
-                <p className="text-sm mt-1">
-                  {new Date(document.updatedAt).toLocaleDateString('fr-FR', {
-                    year: 'numeric',
-                    month: 'long',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
+            ) : null}
+          </CardContent>
+        </Card>
 
-          {/* Audit Timeline */}
-          <Card className="shadow-card">
-            <CardHeader>
-              <CardTitle>Historique</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {mockAuditEvents.map((event) => (
-                  <div key={event.id} className="flex gap-3">
-                    <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                      <Clock className="w-4 h-4 text-primary" />
+        <Card className="shadow-card">
+          <CardHeader>
+            <CardTitle>Historique</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {history.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Aucune activité enregistrée.</p>
+            ) : (
+              <ol className="space-y-4">
+                {history.map((event) => (
+                  <li key={event.id} className="flex gap-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
+                      <Clock className="h-4 w-4 text-primary" aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium">{event.userName}</p>
+                      <p className="text-sm text-muted-foreground">{event.action}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{dateTime(event.createdAt)}</p>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium">{event.actor.name}</p>
-                      <p className="text-sm text-muted-foreground">{event.details}</p>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {new Date(event.timestamp).toLocaleString('fr-FR')}
-                      </p>
-                    </div>
-                  </div>
+                  </li>
                 ))}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+              </ol>
+            )}
+          </CardContent>
+        </Card>
       </div>
+    </div>
+  );
+}
+
+function Info({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <p className="text-sm font-medium text-muted-foreground">{label}</p>
+      <div className="mt-1 text-sm">{children}</div>
     </div>
   );
 }

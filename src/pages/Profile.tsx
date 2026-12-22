@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
+import { avatarSrc, getErrorMessage } from "@/lib/api";
 import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -16,7 +17,7 @@ export default function Profile() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [organization, setOrganization] = useState<OrganizationProfile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [alerts, setAlerts] = useState<any[]>([]);
+  const [alerts, setAlerts] = useState<{ id: number; type: string; message: string }[]>([]);
   
   const [isPassModalOpen, setIsPassModalOpen] = useState(false);
   const [passwords, setPasswords] = useState({ current: '', new: '' });
@@ -34,8 +35,8 @@ export default function Profile() {
       const res = await profileService.getProfile();
       setUser(res.user);
       setOrganization(res.organization);
-    } catch (err: any) {
-      addAlert("error", err.message);
+    } catch (err) {
+      addAlert("error", getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -69,8 +70,8 @@ export default function Profile() {
       
       if (user) setUser({ ...user, avatarUrl: timestampedUrl });
       addAlert("success", "Photo de profil mise à jour");
-    } catch (err: any) {
-      addAlert("error", err.message);
+    } catch (err) {
+      addAlert("error", getErrorMessage(err));
     } finally {
       setUploadingAvatar(false);
       if (fileInputRef.current) fileInputRef.current.value = ""; // Reset de l'input
@@ -87,8 +88,8 @@ export default function Profile() {
       addAlert("success", "Mot de passe modifié avec succès");
       setIsPassModalOpen(false);
       setPasswords({ current: '', new: '' });
-    } catch (e: any) {
-      addAlert("error", e.message || "Erreur lors de la modification");
+    } catch (e) {
+      addAlert("error", getErrorMessage(e, "Erreur lors de la modification"));
     } finally {
       setSaving(false);
     }
@@ -139,15 +140,10 @@ export default function Profile() {
       <Loader2 className="w-8 h-8 animate-spin" />
     ) : user.avatarUrl ? (
       <img
-        src={(() => {
-          const url = `http://localhost:3000/users/profile/avatar/${user.avatarUrl.split('?')[0]}`;
-          console.log('Avatar URL:', url, '| avatarUrl brut:', user.avatarUrl);
-          return url;
-        })()}
+        src={avatarSrc(user.avatarUrl) ?? undefined}
         alt={user.name}
         className="w-full h-full object-cover"
         onError={(e) => {
-          console.error('Image failed to load:', (e.target as HTMLImageElement).src);
           (e.target as HTMLImageElement).style.display = 'none';
         }}
       />

@@ -1,43 +1,4 @@
-import axios from "axios";
-
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
-
-const api = axios.create({
-  baseURL: API_URL,
-  headers: {
-    "Content-Type": "application/json",
-  },
-});
-
-/* ======================================================
-    INTERCEPTORS
-====================================================== */
-
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
-  if (token && config.headers) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem("token");
-    }
-
-    const backendMessage = error.response?.data?.message;
-    if (backendMessage) {
-      error.message = Array.isArray(backendMessage)
-        ? backendMessage[0]
-        : backendMessage;
-    }
-
-    return Promise.reject(error);
-  }
-);
+import { api } from "@/lib/api";
 
 /* ======================================================
     INTERFACES

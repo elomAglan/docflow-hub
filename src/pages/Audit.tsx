@@ -223,7 +223,7 @@ export default function Audit() {
               </div>
               <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
                 <p className="text-slate-400 text-[10px] font-bold uppercase mb-1">Adresse IP</p>
-                <p className="text-sm font-mono text-blue-600 font-bold">{selectedLog?.metadata?.ip || 'Interne'}</p>
+                <p className="text-sm font-mono text-blue-600 font-bold">{String(selectedLog?.metadata?.ip ?? 'Interne')}</p>
               </div>
             </div>
 

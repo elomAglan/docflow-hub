@@ -1,4 +1,4 @@
-import { authService } from './authService';
+import { api, unwrap } from '@/lib/api';
 
 // 🔹 Types de permissions (Ajout de 'update')
 export type Permission = 
@@ -32,84 +32,17 @@ export interface UpdateRoleDto {
   permissions?: Permission[];
 }
 
-// Utilisation de la variable d'environnement ou fallback sur localhost
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-
-// Helper pour les headers d'authentification
-const getAuthHeaders = () => {
-  const token = authService.getToken();
-  if (!token) throw new Error('Session expirée ou token manquant');
-  return {
-    'Content-Type': 'application/json',
-    'Authorization': `Bearer ${token}`,
-  };
-};
-
 export const rolesService = {
-  // 🔹 Récupérer tous les rôles
-  getRoles: async (): Promise<Role[]> => {
-    const res = await fetch(`${API_URL}/roles`, {
-      method: 'GET',
-      headers: getAuthHeaders(),
-    });
+  getRoles: (): Promise<Role[]> => api.get<Role[]>('/roles').then(unwrap),
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      // On jette l'erreur avec le message du backend si disponible
-      throw new Error(err?.message || 'Erreur lors de la récupération des rôles');
-    }
+  getAllRoles: (): Promise<Role[]> => rolesService.getRoles(),
 
-    return res.json();
-  },
+  createRole: (data: CreateRoleDto): Promise<Role> => api.post<Role>('/roles', data).then(unwrap),
 
-  // Alias pour compatibilité avec certains composants
-  getAllRoles: async (): Promise<Role[]> => {
-    return rolesService.getRoles();
-  },
+  updateRole: (roleId: string | number, data: UpdateRoleDto): Promise<Role> =>
+    api.patch<Role>(`/roles/${roleId}`, data).then(unwrap),
 
-  // 🔹 Créer un rôle
-  createRole: async (data: CreateRoleDto): Promise<Role> => {
-    const res = await fetch(`${API_URL}/roles`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(data),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err?.message || 'Erreur lors de la création du rôle');
-    }
-
-    return res.json();
-  },
-
-  // 🔹 Mettre à jour un rôle
-  updateRole: async (roleId: string | number, data: UpdateRoleDto): Promise<Role> => {
-    const res = await fetch(`${API_URL}/roles/${roleId}`, {
-      method: 'PATCH', // ✅ Correspond à @Patch(':id') dans NestJS
-      headers: getAuthHeaders(),
-      body: JSON.stringify(data),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err?.message || 'Erreur lors de la mise à jour du rôle');
-    }
-
-    return res.json();
-  },
-
-  // 🔹 Supprimer un rôle
   deleteRole: async (roleId: string | number): Promise<void> => {
-    const res = await fetch(`${API_URL}/roles/${roleId}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders(),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      // Très important : ici le backend renvoie souvent 403 (système) ou 409 (utilisé)
-      throw new Error(err?.message || 'Erreur lors de la suppression du rôle');
-    }
+    await api.delete(`/roles/${roleId}`);
   },
 };

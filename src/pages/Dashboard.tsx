@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { LucideIcon } from "lucide-react";
 import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatsCard } from '@/components/stats/StatsCard';
@@ -206,7 +207,7 @@ export default function Dashboard() {
           <CardContent className="p-6">
             <div className="relative space-y-6 before:absolute before:inset-0 before:ml-4 before:-translate-x-px before:h-full before:w-0.5 before:bg-gradient-to-b before:from-slate-100 before:via-slate-50 before:to-transparent">
               {recentActivity.map((event) => {
-                const IconMap: any = {
+                const IconMap: Record<string, LucideIcon> = {
                   CREATE: FileText,
                   DOWNLOAD: Download,
                   ADD_MEMBER: UserPlus,

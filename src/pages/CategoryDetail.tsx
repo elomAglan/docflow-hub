@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from "react";
+import type { Document } from "@/services/document.service";
+import { saveBlob } from "@/lib/api";
+import { inlineObjectUrl } from "@/lib/preview";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ArrowLeft, Download, X, Loader2,
@@ -26,12 +29,12 @@ const CategoryDetail = () => {
   const isAdmin = ["ADMIN", "SUPER_ADMIN", "MANAGER"].includes(authService.getRoleName()?.toUpperCase() || "");
 
   // -- STATES --
-  const [cat, setCat] = useState<any>(null);
-  const [docs, setDocs] = useState<any[]>([]);
+  const [cat, setCat] = useState<Category | null>(null);
+  const [docs, setDocs] = useState<Document[]>([]);
   const [children, setChildren] = useState<Category[]>([]);
   const [breadcrumb, setBreadcrumb] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
-  const [preview, setPreview] = useState<{ doc: any; url: string } | null>(null);
+  const [preview, setPreview] = useState<{ doc: Document; url: string } | null>(null);
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingCat, setEditingCat] = useState<Category | null>(null);
@@ -61,7 +64,7 @@ const CategoryDetail = () => {
         CategoryService.getBreadcrumb(id),
       ]);
       setCat(category);
-      setDocs(allDocs.filter((doc: any) => doc.category?.id === id));
+      setDocs(allDocs.filter((doc) => doc.category?.id === id));
       setChildren(subfolders);
       setBreadcrumb(crumbs);
     } catch (err) {
@@ -117,25 +120,22 @@ const CategoryDetail = () => {
     setIsAddOpen(true);
   };
 
-  const handleFile = async (doc: any, isPreview: boolean) => {
+  const handleFile = async (doc: Document, isPreview: boolean) => {
     try {
       const blob = await documentService.downloadFile(doc.id);
-      const url = URL.createObjectURL(blob);
       if (isPreview) {
+        // Type MIME imposé (PDF / image) : un fichier HTML ou SVG ne peut pas s'exécuter
+        const url = inlineObjectUrl(blob, doc.originalName) ?? URL.createObjectURL(new Blob([blob], { type: "application/octet-stream" }));
         setPreview({ doc, url });
       } else {
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = doc.originalName;
-        a.click();
-        URL.revokeObjectURL(url);
+        saveBlob(blob, doc.originalName || "document");
       }
     } catch (err) {
       toast.error("Impossible de récupérer le fichier");
     }
   };
 
-  const ColorPicker = ({ selected, onSelect }: any) => (
+  const ColorPicker = ({ selected, onSelect }: { selected: string; onSelect: (color: string) => void }) => (
     <div className="flex flex-wrap gap-2 py-2">
       {COLORS.map(c => (
         <button
@@ -215,7 +215,7 @@ const CategoryDetail = () => {
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[9px] font-bold text-slate-400 uppercase ml-1">Couleur</label>
-                    <ColorPicker selected={newSub.color} onSelect={(c:any) => setNewSub({...newSub, color: c})} />
+                    <ColorPicker selected={newSub.color} onSelect={(c) => setNewSub({...newSub, color: c})} />
                   </div>
                   <Button onClick={handleAddSubfolder} className="w-full h-10 bg-black text-white font-bold uppercase text-[10px] tracking-widest hover:bg-slate-800">
                     {editingCat ? "Enregistrer les modifications" : "Créer le dossier"}

@@ -1,5 +1,4 @@
-// src/services/profile.service.ts
-import { authService } from "./authService";
+import { api, unwrap } from "@/lib/api";
 import { Role } from "./users.service";
 
 export interface UserProfile {
@@ -23,7 +22,7 @@ export interface OrganizationProfile {
   plan: {
     id: string;
     name: string;
-    features?: any;
+    features?: unknown;
   };
   subscriptionStart?: string; 
   subscriptionEnd?: string;   
@@ -35,104 +34,40 @@ export interface ProfileResponse {
   organization: OrganizationProfile | null;
 }
 
-const API_URL = "http://localhost:3000";
-
-const getAuthHeaders = (isMultipart = false) => {
-  const headers: Record<string, string> = {
-    "Authorization": `Bearer ${authService.getToken()}`,
-  };
-  if (!isMultipart) {
-    headers["Content-Type"] = "application/json";
-  }
-  return headers;
-};
+/** Retire le champ interne trialDays du plan avant affichage. */
+function withoutTrialDays(org: OrganizationProfile): OrganizationProfile {
+  const plan = org?.plan as (OrganizationProfile["plan"] & { trialDays?: unknown }) | undefined;
+  if (plan && "trialDays" in plan) delete plan.trialDays;
+  return org;
+}
 
 export const profileService = {
+  /** Profil de l'utilisateur et, s'il en a une, son organisation. */
   getProfile: async (): Promise<ProfileResponse> => {
-    const headers = getAuthHeaders();
+    const user = await api.get<UserProfile>("/users/me").then(unwrap);
 
-    const userRes = await fetch(`${API_URL}/users/me`, { headers });
-    if (!userRes.ok) throw new Error("Erreur lors de la récupération du profil");
-    const userResult = await userRes.json();
-
-    let organization = null;
+    let organization: OrganizationProfile | null = null;
     try {
-      const orgRes = await fetch(`${API_URL}/companies/me`, { headers });
-      if (orgRes.ok) {
-        organization = await orgRes.json();
-        if (organization?.plan?.trialDays) delete organization.plan.trialDays;
-      }
-    } catch (e) {
-      console.warn("Utilisateur sans organisation");
+      organization = withoutTrialDays(await api.get<OrganizationProfile>("/companies/me").then(unwrap));
+    } catch {
+      // Utilisateur sans organisation (ex. Super Admin)
     }
-
-    return { user: userResult, organization };
+    return { user, organization };
   },
 
-  updateProfile: async (data: { name: string }): Promise<UserProfile> => {
-    const res = await fetch(`${API_URL}/users/me`, {
-      method: "PATCH",
-      headers: getAuthHeaders(),
-      body: JSON.stringify(data),
-    });
-    
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.message || "Erreur mise à jour profil");
-    }
-    return res.json();
-  },
+  updateProfile: (data: { name: string }): Promise<UserProfile> =>
+    api.patch<UserProfile>("/users/me", data).then(unwrap),
 
-  // 🔹 NOUVELLE MÉTHODE : Upload de la photo de profil
-  uploadAvatar: async (file: File): Promise<{ avatarUrl: string }> => {
+  /** Le champ « file » correspond au FileInterceptor du backend. */
+  uploadAvatar: (file: File): Promise<{ avatarUrl: string }> => {
     const formData = new FormData();
-    formData.append("file", file); // "file" correspond au nom dans FileInterceptor sur NestJS
-
-    const res = await fetch(`${API_URL}/users/profile/avatar`, {
-      method: "POST",
-      headers: getAuthHeaders(true), // true pour ne pas forcer le JSON
-      body: formData,
-    });
-
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.message || "Erreur lors de l'upload de l'avatar");
-    }
-    return res.json();
+    formData.append("file", file);
+    return api.post<{ avatarUrl: string }>("/users/profile/avatar", formData).then(unwrap);
   },
 
-  updateOrganization: async (data: { name?: string; phone?: string }): Promise<OrganizationProfile> => {
-    const res = await fetch(`${API_URL}/companies/me`, {
-      method: "PATCH",
-      headers: getAuthHeaders(),
-      body: JSON.stringify(data),
-    });
+  updateOrganization: async (data: { name?: string; phone?: string }): Promise<OrganizationProfile> =>
+    withoutTrialDays(await api.patch<OrganizationProfile>("/companies/me", data).then(unwrap)),
 
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.message || "Erreur mise à jour organisation");
-    }
-    const org = await res.json();
-    if (org?.plan?.trialDays) delete org.plan.trialDays;
-    return org;
-  },
-
-  changePassword: async (currentPassword: string, newPassword: string): Promise<{ message: string }> => {
-    const res = await fetch(`${API_URL}/users/me/password`, {
-      method: "PATCH",
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ 
-        currentPassword,
-        newPassword
-      }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json();
-      const msg = Array.isArray(err.message) ? err.message[0] : err.message;
-      throw new Error(msg || "Erreur lors du changement de mot de passe");
-    }
-    
-    return res.json();
-  }
+  changePassword: (currentPassword: string, newPassword: string): Promise<{ message: string }> =>
+    api.patch<{ message: string }>("/users/me/password", { currentPassword, newPassword }).then(unwrap),
 };

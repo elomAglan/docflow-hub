@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { getErrorMessage } from "@/lib/api";
 import { DepartmentService, Department } from '@/services/department.service';
 import { usersService, User } from '@/services/users.service';
 import { Plus, Users, UserPlus, Trash2, Edit2, ShieldCheck, X } from 'lucide-react';
@@ -44,8 +45,8 @@ export const DepartmentsPage: React.FC = () => {
       ]);
       setDepartments(deptsData);
       setAllUsers(usersData);
-    } catch (err: any) {
-      toast.error(err.message || "Erreur de chargement");
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Erreur de chargement"));
     } finally {
       setLoading(false);
     }
@@ -62,16 +63,15 @@ export const DepartmentsPage: React.FC = () => {
         await DepartmentService.assignManager(editId, formData.managerId || null);
         toast.success("Département mis à jour");
       } else {
-        const user = JSON.parse(localStorage.getItem("user") || "{}");
-        const companyId = user?.companyId || "";
+        const companyId = authService.getUser()?.company?.id ?? "";
         const newDept = await DepartmentService.create({ ...formData, companyId });
         if (formData.managerId) await DepartmentService.assignManager(newDept.id, formData.managerId);
         toast.success("Département créé");
       }
       setIsModalOpen(false);
       fetchData();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || err.message || "Une erreur est survenue");
+    } catch (err) {
+      toast.error(getErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -83,8 +83,8 @@ export const DepartmentsPage: React.FC = () => {
       await DepartmentService.remove(id);
       setDepartments(prev => prev.filter(d => d.id !== id));
       toast.success("Département supprimé");
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || "Action impossible");
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Action impossible"));
     }
   };
 
@@ -226,7 +226,7 @@ export const DepartmentsPage: React.FC = () => {
                       setDeptUsers([...deptUsers, u]);
                       setUserToAddId('');
                       toast.success("Membre ajouté avec succès");
-                    } catch (err: any) { toast.error(err.message); }
+                    } catch (err) { toast.error(getErrorMessage(err)); }
                   }} disabled={!userToAddId}><UserPlus className="w-4 h-4" /></Button>
                 </div>
               </div>

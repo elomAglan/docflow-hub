@@ -1,47 +1,39 @@
-import axios from "axios";
+import { api } from "@/lib/api";
 
-// 1. Assure-toi que cette interface est bien EXPORTÉE
+/** Réponse de GET /dashboard pour l'entreprise courante. */
 export interface DashboardResponse {
   stats: {
+    totalDocuments: number;
+    recentUploads: number;
+    activeUsers: number;
     storageUsed: number;
     storageLimit: number | null;
-    storageRemaining: number | null; // Ajouté pour la cohérence
-    [key: string]: any; // Pour les autres stats (utilisateurs, docs, etc.)
+    storageRemaining: number | null;
   };
-  [key: string]: any;
+  recentDocuments: Array<{
+    id: string;
+    originalName: string;
+    filename?: string;
+    size?: number;
+    mimeType?: string;
+    createdAt: string;
+    owner?: { name?: string } | null;
+  }>;
 }
 
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
-const getAuthHeader = () => ({
-  headers: {
-    Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
-  }
-});
 
 export const DashboardService = {
   async getCompanyDashboard(companyId: string): Promise<DashboardResponse> {
     if (!companyId) throw new Error("ID de l'entreprise manquant");
 
-    try {
-      const { data } = await axios.get<DashboardResponse>(
-        `${API_BASE}/stats/company/${companyId}`,
-        getAuthHeader()
-      );
+    const { data } = await api.get<DashboardResponse>(`/stats/company/${companyId}`);
 
-      // 2. Calculer le stockage restant de manière sécurisée
-      const stats = { ...data.stats };
-      
-      stats.storageRemaining =
-        stats.storageLimit !== null
-          ? Math.max(stats.storageLimit - (stats.storageUsed || 0), 0)
-          : null;
+    // Stockage restant, jamais négatif ; null si le plan est illimité
+    const stats = { ...data.stats };
+    stats.storageRemaining =
+      stats.storageLimit !== null ? Math.max(stats.storageLimit - (stats.storageUsed || 0), 0) : null;
 
-      return { ...data, stats };
-    } catch (err: any) {
-      const message = err.response?.data?.message || err.message || "Erreur serveur";
-      console.error("Dashboard Fetch Error:", message);
-      throw new Error(message);
-    }
+    return { ...data, stats };
   },
 };

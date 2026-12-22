@@ -1,39 +1,25 @@
 import { Navigate, useLocation } from "react-router-dom";
-import { authService } from "@/services/authService";
+import { getToken } from "@/lib/session";
+import { getCurrentRole, hasAnyRole } from "@/lib/roles";
 
 interface ProtectedRouteProps {
   children: JSX.Element;
-  allowedRoles?: string[]; // Optionnel : si vide, tout utilisateur connecté passe
+  /** Rôles autorisés. Sans valeur : tout utilisateur connecté. */
+  allowedRoles?: readonly string[];
 }
 
-const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
+/**
+ * Garde d'interface : masque les pages selon la session et le rôle.
+ * La sécurité réelle est assurée par l'API, qui vérifie chaque requête.
+ */
+export default function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
   const location = useLocation();
-  const token = authService.getToken();
-  
-  // 1. Vérifier si l'utilisateur est connecté
-  if (!token) {
-    // On redirige vers login en gardant en mémoire la page qu'il essayait d'atteindre
-    return <Navigate to="/login" state={{ from: location }} replace />;
+
+  if (!getToken()) {
+    return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />;
   }
-
-  // 2. Vérifier le rôle (si des rôles sont spécifiés)
-  if (allowedRoles) {
-    try {
-      const user = JSON.parse(localStorage.getItem("user") || "{}");
-      // Gestion du format de rôle (String ou Objet)
-      const userRole = (typeof user?.role === 'object' ? user.role.name : user.role || "").toUpperCase();
-
-      if (!allowedRoles.includes(userRole)) {
-        // Si le rôle n'est pas autorisé, on renvoie à l'accueil
-        return <Navigate to="/" replace />;
-      }
-    } catch (error) {
-      return <Navigate to="/login" replace />;
-    }
+  if (allowedRoles && !hasAnyRole(getCurrentRole(), allowedRoles)) {
+    return <Navigate to="/" replace />;
   }
-
-  // Si tout est OK, on affiche la page demandée
   return children;
-};
-
-export default ProtectedRoute;
+}

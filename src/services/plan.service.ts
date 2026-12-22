@@ -1,19 +1,5 @@
-import axios from "axios";
+import { api } from "@/lib/api";
 import { Plan } from "../types/plan";
-
-const API_URL = (import.meta.env?.VITE_API_URL) || "http://localhost:3000";
-
-const api = axios.create({
-  baseURL: API_URL,
-});
-
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
 
 export const plansService = {
   /** 🔹 Récupérer tous les plans (reçoit des Go du backend) */
@@ -24,7 +10,7 @@ export const plansService = {
 
   /** 🔹 Créer un nouveau plan (envoie des Go au backend) */
   async createPlan(planData: Partial<Plan>): Promise<Plan> {
-    const { id, ...payload } = planData as any;
+    const { id: _id, ...payload } = planData;
     // On envoie la valeur telle quelle (ex: 10), le backend fera le * 1024^3
     const response = await api.post<Plan>("/plans", payload);
     return response.data;
@@ -32,7 +18,10 @@ export const plansService = {
 
   /** 🔹 Mettre à jour un plan (envoie des Go au backend) */
   async updatePlan(id: string, updateData: Partial<Plan>): Promise<Plan> {
-    const { id: _, createdAt, updatedAt, ...payload } = updateData as any;
+    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...payload } = updateData as Partial<Plan> & {
+      createdAt?: string;
+      updatedAt?: string;
+    };
     
     // Le backend s'occupe de la conversion si storageLimit est présent
     const response = await api.patch<Plan>(`/plans/${id}`, payload);

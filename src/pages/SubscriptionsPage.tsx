@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { getErrorMessage } from "@/lib/api";
 import { subscriptionsService } from "../services/subscriptions.service";
 import { Company } from "../types/company";
 import { Plan } from "../types/plan";
@@ -9,7 +10,16 @@ import {
 } from "lucide-react";
 
 // --- Composant Modal de Confirmation ---
-const ConfirmModal: React.FC<any> = ({ isOpen, onClose, onConfirm, title, message, loading }) => {
+interface ConfirmModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: string;
+  message: string;
+  loading?: boolean;
+}
+
+const ConfirmModal = ({ isOpen, onClose, onConfirm, title, message, loading }: ConfirmModalProps) => {
   if (!isOpen) return null;
   return (
     <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 text-slate-900">
@@ -101,7 +111,7 @@ const SubscriptionsPage: React.FC = () => {
   
   // États pour les Modals
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
-  const [confirmConfig, setConfirmConfig] = useState<any>({ isOpen: false, title: "", message: "", onConfirm: () => {} });
+  const [confirmConfig, setConfirmConfig] = useState<{ isOpen: boolean; title: string; message: string; onConfirm: () => void }>({ isOpen: false, title: "", message: "", onConfirm: () => {} });
 
   useEffect(() => {
     const init = async () => {
@@ -129,8 +139,8 @@ const SubscriptionsPage: React.FC = () => {
           const updated = await subscriptionsService.renewSubscription(id);
           setCompanies(prev => prev.map(c => c.id === updated.id ? updated : c));
           toast.success("Renouvelé !");
-          setConfirmConfig((p: any) => ({ ...p, isOpen: false }));
-        } catch (e: any) { toast.error(e.message); } 
+          setConfirmConfig((p) => ({ ...p, isOpen: false }));
+        } catch (e) { toast.error(getErrorMessage(e)); } 
         finally { setIsSubmitting(false); }
       }
     });
@@ -149,7 +159,7 @@ const SubscriptionsPage: React.FC = () => {
             : await subscriptionsService.reactivateSubscription(company.id);
           setCompanies(prev => prev.map(c => c.id === updated.id ? updated : c));
           toast.success("Statut mis à jour");
-          setConfirmConfig((p: any) => ({ ...p, isOpen: false }));
+          setConfirmConfig((p) => ({ ...p, isOpen: false }));
         } catch { toast.error("Erreur mise à jour"); } 
         finally { setIsSubmitting(false); }
       }
@@ -169,8 +179,8 @@ const SubscriptionsPage: React.FC = () => {
           else updated = await subscriptionsService.requestDowngrade(company.id, plans[0]);
           setCompanies(prev => prev.map(c => c.id === updated.id ? updated : c));
           toast.success("Plan modifié");
-          setConfirmConfig((p: any) => ({ ...p, isOpen: false }));
-        } catch (e: any) { toast.error(e.message); } 
+          setConfirmConfig((p) => ({ ...p, isOpen: false }));
+        } catch (e) { toast.error(getErrorMessage(e)); } 
         finally { setIsSubmitting(false); }
       }
     });
@@ -190,7 +200,7 @@ const filtered = companies.filter(c =>
       <ConfirmModal 
         {...confirmConfig} 
         loading={isSubmitting} 
-        onClose={() => setConfirmConfig((p: any) => ({ ...p, isOpen: false }))} 
+        onClose={() => setConfirmConfig((p) => ({ ...p, isOpen: false }))} 
       />
 
       {/* Panel d'Actions (Modal au clic sur ligne) */}

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { subscriptionsService } from "../services/subscriptions.service";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,7 +12,19 @@ import {
 } from "lucide-react";
 import { toast } from "sonner"; // Ou ta bibliothèque de notifications habituelle
 
-const actionConfig: any = {
+/** Entrée d'historique d'abonnement renvoyée par GET /subscriptions/history. */
+interface SubscriptionHistoryEntry {
+  id: string;
+  action: string;
+  amountPaid?: number | string | null;
+  currency?: string;
+  createdAt: string;
+  endDate?: string | null;
+  company?: { name?: string } | null;
+  plan?: { name?: string; currency?: string } | null;
+}
+
+const actionConfig: Record<string, { icon: ReactNode; color: string }> = {
   CREATED: { icon: <CheckCircle2 className="w-4 h-4" />, color: "text-green-600 bg-green-50" },
   UPGRADED: { icon: <ArrowUpCircle className="w-4 h-4" />, color: "text-blue-600 bg-blue-50" },
   DOWNGRADED: { icon: <ArrowDownCircle className="w-4 h-4" />, color: "text-orange-600 bg-orange-50" },
@@ -21,7 +34,7 @@ const actionConfig: any = {
 };
 
 const SubscriptionHistoryPage = () => {
-  const [history, setHistory] = useState<any[]>([]);
+  const [history, setHistory] = useState<SubscriptionHistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
@@ -128,8 +141,8 @@ const SubscriptionHistoryPage = () => {
                         </Badge>
                       </TableCell>
                       <TableCell className="font-mono font-bold text-slate-700">
-                        {sub.amountPaid !== null ? (
-                          `${parseFloat(sub.amountPaid).toFixed(2)} ${sub.currency || sub.plan?.currency || 'USD'}`
+                        {sub.amountPaid != null ? (
+                          `${Number(sub.amountPaid).toFixed(2)} ${sub.currency || sub.plan?.currency || 'USD'}`
                         ) : (
                           "0.00 USD"
                         )}

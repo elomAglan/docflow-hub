@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import type { ReactNode } from "react";
+import { getErrorMessage } from "@/lib/api";
 import { useNavigate } from "react-router-dom";
 import { companiesService, CreateCompanyData } from '@/services/companies.service';
 import { plansService } from '@/services/plan.service';
@@ -12,11 +14,14 @@ import {
 } from 'lucide-react';
 import { toast } from "sonner";
 
+/** Formulaire : données de création + confirmation du mot de passe (non envoyée). */
+type CompanyForm = CreateCompanyData & { adminPasswordConfirm: string };
+
 export default function AddCompany() {
   const navigate = useNavigate();
   
   // 1. État avec les clés EXACTES de l'interface CreateCompanyData
-  const [form, setForm] = useState<CreateCompanyData>({
+  const [form, setForm] = useState<CompanyForm>({
     companyName: '',
     companyType: 'SARL',
     country: 'Togo',
@@ -26,9 +31,9 @@ export default function AddCompany() {
     adminName: '',
     adminEmail: '',
     adminPassword: '',
-    adminPasswordConfirm: '', // Sera filtré avant l'envoi
+    adminPasswordConfirm: '', // retiré avant l'envoi
     planId: ''
-  } as any);
+  });
 
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(false);
@@ -44,22 +49,22 @@ export default function AddCompany() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (form.adminPassword !== (form as any).adminPasswordConfirm) {
+    if (form.adminPassword !== form.adminPasswordConfirm) {
       return toast.error("Les mots de passe ne correspondent pas");
     }
 
     setLoading(true);
     try {
       // On retire adminPasswordConfirm avant l'envoi pour ne pas polluer le payload
-      const { adminPasswordConfirm, ...payload } = form as any;
+      const { adminPasswordConfirm: _confirm, ...payload } = form;
       
       await companiesService.createCompany(payload);
       
       toast.success("Organisation créée avec succès !");
       navigate("/entreprises");
-    } catch (error: any) {
+    } catch (error) {
       // Le handleResponse de ton service renvoie déjà le message d'erreur du serveur
-      toast.error(error.message || "Erreur de validation (400)");
+      toast.error(getErrorMessage(error, "Erreur de validation (400)"));
       console.error("Détails de l'erreur:", error);
     } finally { 
       setLoading(false); 
@@ -108,7 +113,7 @@ export default function AddCompany() {
               <Field label="Nom complet" icon={<User />} value={form.adminName} onChange={(v: string) => update('adminName', v)} required />
               <Field label="Email Professionnel" icon={<Mail />} value={form.adminEmail} onChange={(v: string) => update('adminEmail', v)} type="email" required />
               <Field label="Mot de passe" icon={<Lock />} value={form.adminPassword} onChange={(v: string) => update('adminPassword', v)} type="password" required />
-              <Field label="Confirmation" icon={<Lock />} value={(form as any).adminPasswordConfirm} onChange={(v: string) => update('adminPasswordConfirm', v)} type="password" required />
+              <Field label="Confirmation" icon={<Lock />} value={form.adminPasswordConfirm} onChange={(v: string) => update('adminPasswordConfirm', v)} type="password" required />
             </div>
           </section>
         </div>
@@ -140,7 +145,17 @@ export default function AddCompany() {
   );
 }
 
-function Field({ label, icon, value, onChange, type = "text", placeholder, required = false }: any) {
+interface FieldProps {
+  label: string;
+  icon?: ReactNode;
+  value: string | undefined;
+  onChange: (value: string) => void;
+  type?: string;
+  placeholder?: string;
+  required?: boolean;
+}
+
+function Field({ label, icon, value, onChange, type = "text", placeholder, required = false }: FieldProps) {
   return (
     <div className="space-y-2">
       <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">{label} {required && '*'}</label>

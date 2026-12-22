@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import type { Category } from "@/services/category.service";
 import { useNavigate } from "react-router-dom";
 import { 
   Plus, Search, MoreVertical, Trash2, Edit2, 
@@ -25,7 +26,7 @@ const Categories = () => {
   const roleName = useMemo(() => authService.getRoleName()?.toUpperCase() || "", []);
   const isAdmin = useMemo(() => ["ADMIN", "SUPER_ADMIN", "MANAGER"].includes(roleName), [roleName]);
 
-  const [categories, setCategories] = useState<any[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -33,7 +34,7 @@ const Categories = () => {
   const [newCat, setNewCat] = useState({ name: "", description: "", color: "bg-slate-900" });
 
   const [isEditOpen, setIsEditOpen] = useState(false);
-  const [editCat, setEditCat] = useState<any | null>(null);
+  const [editCat, setEditCat] = useState<Category | null>(null);
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -41,7 +42,7 @@ const Categories = () => {
       const data = await CategoryService.getAll();
       const roots = Array.isArray(data) ? data.filter(c => !c.parentId) : [];
       setCategories(roots);
-    } catch (err: any) { 
+    } catch (err) { 
       toast.error("Erreur de chargement"); 
     } finally { 
       setLoading(false); 
@@ -64,7 +65,7 @@ const Categories = () => {
       setIsAddOpen(false);
       setNewCat({ name: "", description: "", color: "bg-slate-900" });
       toast.success("Catégorie créée");
-    } catch (err: any) { toast.error("Erreur lors de l'ajout"); }
+    } catch (err) { toast.error("Erreur lors de l'ajout"); }
   };
 
   const handleUpdateCategory = async () => {
@@ -79,7 +80,7 @@ const Categories = () => {
       setIsEditOpen(false);
       setEditCat(null);
       toast.success("Catégorie mise à jour");
-    } catch (err: any) { toast.error("Erreur lors de la modification"); }
+    } catch (err) { toast.error("Erreur lors de la modification"); }
   };
 
   const handleDelete = useCallback(async (e: React.MouseEvent, id: string) => {
@@ -89,10 +90,10 @@ const Categories = () => {
       await CategoryService.delete(id);
       setCategories(prev => prev.filter(c => c.id !== id));
       toast.success("Supprimé");
-    } catch (err: any) { toast.error("Erreur"); }
+    } catch (err) { toast.error("Erreur"); }
   }, []);
 
-  const openEditModal = useCallback((e: React.MouseEvent, cat: any) => {
+  const openEditModal = useCallback((e: React.MouseEvent, cat: Category) => {
     e.stopPropagation();
     setEditCat({ ...cat });
     setIsEditOpen(true);

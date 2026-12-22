@@ -1,5 +1,5 @@
-// src/services/authService.ts
-
+import { api, unwrap } from "@/lib/api";
+import { clearSession, getStoredUser, getToken, setSession } from "@/lib/session";
 // 🔹 Types de permissions synchronisés avec le Backend
 export type Permission = 'read' | 'write' | 'delete' | 'manage_users' | 'manage_roles';
 
@@ -16,6 +16,7 @@ export interface User {
   email: string;
   role: Role;
   avatarUrl?: string;
+  hasPrivateSpaceAccess?: boolean;
   company: {
     id: string;
     name: string;
@@ -32,97 +33,58 @@ interface LoginResponse {
   user: User;
 }
 
-const API_URL = "http://localhost:3000";
-
 export const authService = {
-  // 🔹 Connexion
+  /** Connexion : enregistre le jeton et l'utilisateur (avec son rôle). */
   login: async (data: LoginData): Promise<LoginResponse> => {
-    const res = await fetch(`${API_URL}/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    });
+    const { access_token, user } = await api.post<LoginResponse>("/auth/login", data).then(unwrap);
 
-    const result = await res.json();
+    if (!access_token) throw new Error("Réponse du serveur invalide : jeton manquant");
+    if (!user?.role) throw new Error("Réponse du serveur invalide : rôle de l'utilisateur manquant");
 
-    if (!res.ok) {
-      throw new Error(result.message || "Identifiants invalides");
-    }
-
-    const { access_token, user } = result;
-
-    if (!access_token) throw new Error("Erreur serveur : Token manquant");
-    if (!user || !user.role) throw new Error("Données utilisateur ou rôle manquants");
-
-    // 💾 Stockage de l'objet User (qui contient l'objet Role)
-    localStorage.setItem("token", access_token);
-    localStorage.setItem("user", JSON.stringify(user));
-
+    setSession(access_token, user);
     return { access_token, user };
   },
 
-  // 🔹 Déconnexion
-  logout: () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    window.location.href = "/login";
+  logout: (): void => {
+    clearSession();
+    window.location.assign("/login");
   },
 
-  getToken: (): string | null => localStorage.getItem("token"),
+  getToken,
 
-  // 🔹 Récupérer l'utilisateur stocké
-  getUser: (): User | null => {
-    const userJson = localStorage.getItem("user");
-    if (!userJson) return null;
-    try {
-      return JSON.parse(userJson) as User;
-    } catch {
-      localStorage.removeItem("user");
-      return null;
-    }
-  },
+  getUser: (): User | null => getStoredUser(),
 
-  // 🔹 Récupérer le nom du rôle (toujours en MAJUSCULE pour cohérence)
-  getRoleName: (): string | null => {
-    const user = authService.getUser();
-    return user?.role?.name?.toUpperCase() || null;
-  },
+  /** Nom du rôle en majuscules (ex. « SUPER_ADMIN »), ou null. */
+  getRoleName: (): string | null => authService.getUser()?.role?.name?.toUpperCase() || null,
 
-  // 🔹 Vérifications simplifiées de rôle
-  isSuperAdmin: (): boolean => authService.getRoleName() === 'SUPER_ADMIN',
+  isSuperAdmin: (): boolean => authService.getRoleName() === "SUPER_ADMIN",
 
   isAdmin: (): boolean => {
     const role = authService.getRoleName();
-    return role === 'ADMIN' || role === 'SUPER_ADMIN';
+    return role === "ADMIN" || role === "SUPER_ADMIN";
   },
 
-  // 🔹 Vérifier une permission spécifique
+  /** Le Super Admin possède toutes les permissions. */
   hasPermission: (permission: Permission): boolean => {
     const user = authService.getUser();
-    if (!user || !user.role || !user.role.permissions) return false;
-
-    // Le Super Admin a toutes les permissions par défaut
-    if (user.role.name?.toUpperCase() === 'SUPER_ADMIN') return true;
-
-    return user.role.permissions.includes(permission);
+    if (!user?.role) return false;
+    if (user.role.name?.toUpperCase() === "SUPER_ADMIN") return true;
+    return Array.isArray(user.role.permissions) && user.role.permissions.includes(permission);
   },
 
-  // 🔹 Vérifier si connecté
-  isLoggedIn: (): boolean => !!authService.getToken(),
+  isLoggedIn: (): boolean => Boolean(getToken()),
 
-  // 🔹 Helper pour les futurs appels API
-  getAuthHeaders: () => {
-    const token = authService.getToken();
+  /** En-têtes pour un appel fetch manuel (préférez le client `api`). */
+  getAuthHeaders: (): Record<string, string> => {
+    const token = getToken();
     return {
       "Content-Type": "application/json",
-      "Authorization": `Bearer ${token}`
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
   },
 
-  // 🔹 Vérifier si l'utilisateur a un rôle parmi une liste
   hasRole: (roles: string[]): boolean => {
     const role = authService.getRoleName();
-    if (!role) return false;
-    return roles.map(r => r.toUpperCase()).includes(role);
-  }
+    return Boolean(role) && roles.map((r) => r.toUpperCase()).includes(role as string);
+  },
 };

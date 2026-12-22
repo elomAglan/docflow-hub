@@ -27,7 +27,7 @@ export default function CompaniesManagement() {
       setError(null);
       const res = await GlobalDashboardService.getGlobalDashboard();
       setData(res);
-    } catch (e: any) {
+    } catch (e) {
       setError("Erreur chargement données");
     } finally {
       setLoading(false);

@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { api, getErrorMessage } from '@/lib/api';
 import { User } from './users.service'; 
 
 /* =====================================================
@@ -26,24 +26,6 @@ export interface UpdateDepartmentDto {
 }
 
 /* =====================================================
-    CONFIG AXIOS
-===================================================== */
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-
-const api = axios.create({
-  baseURL: API_BASE,
-});
-
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-/* =====================================================
     SERVICE
 ===================================================== */
 
@@ -53,7 +35,7 @@ export const DepartmentService = {
     try {
       const res = await api.get<Department[]>('/departments');
       return res.data;
-    } catch (err: any) {
+    } catch (err) {
       throw this.handleError(err, 'getAll');
     }
   },
@@ -63,7 +45,7 @@ export const DepartmentService = {
     try {
       const res = await api.get<Department>(`/departments/${id}`);
       return res.data;
-    } catch (err: any) {
+    } catch (err) {
       throw this.handleError(err, 'getOne');
     }
   },
@@ -73,7 +55,7 @@ export const DepartmentService = {
     try {
       const res = await api.get<User[]>(`/departments/${id}/users`);
       return res.data;
-    } catch (err: any) {
+    } catch (err) {
       throw this.handleError(err, 'getDepartmentUsers');
     }
   },
@@ -83,7 +65,7 @@ export const DepartmentService = {
     try {
       const res = await api.patch<User>(`/departments/${departmentId}/users/${userId}`);
       return res.data;
-    } catch (err: any) {
+    } catch (err) {
       throw this.handleError(err, 'addUserToDepartment');
     }
   },
@@ -93,7 +75,7 @@ export const DepartmentService = {
     try {
       const res = await api.patch<User>(`/departments/users/${userId}/remove-department`);
       return res.data;
-    } catch (err: any) {
+    } catch (err) {
       throw this.handleError(err, 'removeUserFromDepartment');
     }
   },
@@ -106,7 +88,7 @@ export const DepartmentService = {
         `/departments/${departmentId}/manager/${targetUserId}`
       );
       return res.data;
-    } catch (err: any) {
+    } catch (err) {
       throw this.handleError(err, 'assignManager');
     }
   },
@@ -116,7 +98,7 @@ export const DepartmentService = {
     try {
       const res = await api.post<Department>('/departments', dto);
       return res.data;
-    } catch (err: any) {
+    } catch (err) {
       throw this.handleError(err, 'create');
     }
   },
@@ -126,7 +108,7 @@ export const DepartmentService = {
     try {
       const res = await api.patch<Department>(`/departments/${id}`, dto);
       return res.data;
-    } catch (err: any) {
+    } catch (err) {
       throw this.handleError(err, 'update');
     }
   },
@@ -135,19 +117,16 @@ export const DepartmentService = {
   async remove(id: string): Promise<void> {
     try {
       await api.delete(`/departments/${id}`);
-    } catch (err: any) {
+    } catch (err) {
       throw this.handleError(err, 'remove');
     }
   },
 
   /* --- Gestion des erreurs --- */
-  handleError(err: any, method: string) {
-    const backendMessage = err.response?.data?.message;
-    const message = Array.isArray(backendMessage) 
-      ? backendMessage.join(', ') 
-      : backendMessage || err.message || 'Erreur inconnue';
-
-    console.error(`Erreur DepartmentService.${method}:`, message);
+  /** Le message de l'API est déjà extrait par le client `api`. */
+  handleError(err: unknown, method: string) {
+    const message = getErrorMessage(err, 'Erreur inconnue');
+    if (import.meta.env.DEV) console.error(`DepartmentService.${method} :`, message);
     return new Error(message);
   }
 };

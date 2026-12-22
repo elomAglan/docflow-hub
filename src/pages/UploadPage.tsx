@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react";
+import { getErrorMessage } from "@/lib/api";
 import { createPortal } from "react-dom"; // Import indispensable pour passer outre les cadres
 import { useNavigate } from "react-router-dom";
 import {
@@ -238,8 +239,8 @@ export default function UploadPage() {
       toUpload.forEach(r => updateRow(r.id, { status: "success" }));
       setAllDone(true);
       toast.success("Documents envoyés");
-    } catch (err: any) {
-      toUpload.forEach(r => updateRow(r.id, { status: "error", error: err.message }));
+    } catch (err) {
+      toUpload.forEach(r => updateRow(r.id, { status: "error", error: getErrorMessage(err) }));
       toast.error("Erreur lors de l'envoi");
     } finally {
       setUploading(false);

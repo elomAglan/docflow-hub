@@ -238,7 +238,8 @@ export default function Archives() {
                   <td className="p-4 text-center">
                     <Checkbox checked={selectedIds.has(doc.id)} onCheckedChange={() => {
                       const newSet = new Set(selectedIds);
-                      newSet.has(doc.id) ? newSet.delete(doc.id) : newSet.add(doc.id);
+                      if (newSet.has(doc.id)) newSet.delete(doc.id);
+                      else newSet.add(doc.id);
                       setSelectedIds(newSet);
                     }} />
                   </td>

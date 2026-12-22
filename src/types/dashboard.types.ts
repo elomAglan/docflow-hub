@@ -31,7 +31,7 @@ export interface DocumentItem {
 export interface DashboardResponse {
   stats: DashboardStats;
   recentDocuments: DocumentItem[];
-  recentActivity?: any[];
+  recentActivity?: unknown[];
 }
 
 /* ───────── GLOBAL ───────── */
@@ -61,5 +61,5 @@ export interface GlobalStats {
 export interface GlobalDashboardResponse {
   global: GlobalStats;
   perCompany: CompanyStats[];
-  recentActivity: any[];
+  recentActivity: unknown[];
 }

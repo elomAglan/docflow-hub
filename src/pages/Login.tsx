@@ -1,9 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Mail, Lock, AlertCircle, CheckCircle, X, Zap, ShieldCheck } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { authService } from "@/services/authService";
+import { getErrorMessage } from "@/lib/api";
+import { getToken } from "@/lib/session";
+import { safeRedirectPath } from "@/lib/navigation";
+
 import { motion, AnimatePresence } from "framer-motion";
 
 export default function Login({ onLogin }: { onLogin?: () => void }) {
@@ -12,12 +16,23 @@ export default function Login({ onLogin }: { onLogin?: () => void }) {
   const [loading, setLoading] = useState(false);
   const [alerts, setAlerts] = useState<{ id: number; type: string; message: string }[]>([]);
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const redirectTo = safeRedirectPath((location.state as { from?: unknown } | null)?.from);
+  const expiredShown = useRef(false);
 
   const addAlert = (type: string, message: string) => {
     const id = Date.now();
     setAlerts((prev) => [...prev, { id, type, message }]);
     setTimeout(() => setAlerts((prev) => prev.filter((a) => a.id !== id)), 5000);
   };
+
+  useEffect(() => {
+    if (searchParams.get("expired") && !expiredShown.current) {
+      expiredShown.current = true;
+      addAlert("warning", "Votre session a expiré. Reconnectez-vous.");
+    }
+  }, [searchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,11 +41,13 @@ export default function Login({ onLogin }: { onLogin?: () => void }) {
     try {
       await authService.login({ email, password });
       addAlert("success", "Connexion réussie !");
-      setTimeout(() => { onLogin?.(); navigate("/"); }, 800);
-    } catch (err: any) {
-      addAlert("error", err.message || "Erreur d'authentification");
+      setTimeout(() => { onLogin?.(); navigate(redirectTo, { replace: true }); }, 800);
+    } catch (err) {
+      addAlert("error", getErrorMessage(err, "Erreur d'authentification"));
     } finally { setLoading(false); }
   };
+
+  if (getToken() && !loading && alerts.length === 0) return <Navigate to={redirectTo} replace />;
 
   return (
     <div className="flex h-screen w-full bg-white overflow-hidden">

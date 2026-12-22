@@ -1,4 +1,6 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
+import type { CreateUserPayload, UpdateUserPayload } from '@/services/users.service';
+import { getErrorMessage } from "@/lib/api";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -49,7 +51,7 @@ export default function Users() {
     message: string;
     type: 'danger' | 'primary' | 'warning' | 'success';
     actionType?: 'delete' | 'toggleStatus' | 'togglePrivate';
-    data?: any;
+    data?: User | string;
   }>({ isOpen: false, title: "", message: "", type: 'primary' });
 
   // --- Auth & Permissions ---
@@ -93,23 +95,30 @@ export default function Users() {
   /* ======================================================
       ACTIONS COMPTE
   ====================================================== */
-  const executeAction = async (type: string, data: any) => {
+  const executeAction = async (type: string, data: User | string | undefined) => {
+    if (!data) return;
+    const user = typeof data === 'string' ? null : data;
     setConfirmConfig(prev => ({ ...prev, isOpen: false }));
     try {
       switch (type) {
         case 'delete':
-          await usersService.deleteUser(data);
-          setUsers(prev => prev.filter(u => u.id !== data));
+        {
+          const userId = typeof data === 'string' ? data : data.id;
+          await usersService.deleteUser(userId);
+          setUsers(prev => prev.filter(u => u.id !== userId));
+        }
           toast.success("Utilisateur supprimé");
           break;
         case 'toggleStatus':
-          await usersService.updateUser(data.id, { isActive: !data.isActive });
-          setUsers(prev => prev.map(u => u.id === data.id ? { ...u, isActive: !u.isActive } : u));
-          toast.success(`Compte ${!data.isActive ? 'activé' : 'désactivé'}`);
+          if (!user) break;
+          await usersService.updateUser(user.id, { isActive: !user.isActive });
+          setUsers(prev => prev.map(u => u.id === user.id ? { ...u, isActive: !u.isActive } : u));
+          toast.success(`Compte ${!user.isActive ? 'activé' : 'désactivé'}`);
           break;
         case 'togglePrivate':
-          await usersService.updateUser(data.id, { hasPrivateSpaceAccess: !data.hasPrivateSpaceAccess });
-          setUsers(prev => prev.map(u => u.id === data.id ? { ...u, hasPrivateSpaceAccess: !u.hasPrivateSpaceAccess } : u));
+          if (!user) break;
+          await usersService.updateUser(user.id, { hasPrivateSpaceAccess: !user.hasPrivateSpaceAccess });
+          setUsers(prev => prev.map(u => u.id === user.id ? { ...u, hasPrivateSpaceAccess: !u.hasPrivateSpaceAccess } : u));
           toast.success("Droits d'espace privé mis à jour.");
           break;
       }
@@ -170,7 +179,7 @@ export default function Users() {
     setSaving(true);
     try {
       const companyId = currentUserData?.company?.id;
-      const payload: any = { 
+      const payload: CreateUserPayload & UpdateUserPayload = { 
         ...form,
         name: form.name.trim(), 
         email: form.email.toLowerCase().trim(), 
@@ -189,8 +198,8 @@ export default function Users() {
       }
       setIsModalOpen(false);
       fetchData();
-    } catch (err: any) {
-      toast.error(err.message || "Erreur lors de l'enregistrement.");
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Erreur lors de l'enregistrement."));
     } finally {
       setSaving(false);
     }

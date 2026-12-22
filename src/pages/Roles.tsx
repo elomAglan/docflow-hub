@@ -25,7 +25,14 @@ const SYSTEM_ROLES = ['SUPER_ADMIN', 'ADMIN'];
 // ==========================================
 // 🔹 MODAL FORMULAIRE (ÉPURÉ)
 // ==========================================
-function RoleFormModal({ open, onOpenChange, initialData, onSuccess }: any) {
+interface RoleFormModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  initialData: Role | null;
+  onSuccess: () => void;
+}
+
+function RoleFormModal({ open, onOpenChange, initialData, onSuccess }: RoleFormModalProps) {
   const [formData, setFormData] = useState({ name: '', description: '', permissions: [] as Permission[] });
   const [loading, setLoading] = useState(false);
 
@@ -50,11 +57,12 @@ function RoleFormModal({ open, onOpenChange, initialData, onSuccess }: any) {
     setLoading(true);
     try {
       const payload = { ...formData, name: formData.name.toUpperCase() };
-      initialData ? await rolesService.updateRole(initialData.id, payload) : await rolesService.createRole(payload);
+      if (initialData) await rolesService.updateRole(initialData.id, payload);
+      else await rolesService.createRole(payload);
       toast.success(initialData ? "Mis à jour" : "Créé");
       onSuccess();
       onOpenChange(false);
-    } catch (err: any) {
+    } catch (err) {
       toast.error("Erreur de sauvegarde");
     } finally {
       setLoading(false);

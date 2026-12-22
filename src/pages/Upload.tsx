@@ -95,7 +95,7 @@ export default function Upload() {
       });
       toast.success("Importation réussie !");
       navigate('/documents');
-    } catch (error: any) {
+    } catch (error) {
       if (error.response?.status === 409) {
         setDuplicates(error.response.data.duplicates || []);
         toast.warning("Doublons détectés", {

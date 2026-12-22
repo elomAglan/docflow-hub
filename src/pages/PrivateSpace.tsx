@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { getErrorMessage } from "@/lib/api";
+import { documentToSafeHtml, inlineKind, inlineObjectUrl } from "@/lib/preview";
+import { getToken } from "@/lib/session";
 import {
   Search, MoreVertical, Download, Trash2, FilePlus,
   Loader2, X, Eye, Edit, Tag, RotateCcw, AlertCircle, FileText, Type
@@ -78,7 +81,7 @@ const PrivateSpace: React.FC = () => {
     progress: 0
   });
 
-  const token = localStorage.getItem("token") || "";
+  const token = getToken() ?? "";
 
   /* ======================= LOGIQUE DATA ======================= */
 
@@ -135,26 +138,12 @@ const PrivateSpace: React.FC = () => {
 
     try {
       const blob = await personalDocumentsService.getFileBlob(doc.id, token);
-      const ext = doc.originalName.split('.').pop()?.toLowerCase();
-      
-      if (['doc', 'docx'].includes(ext || '')) {
-        const { convertToHtml } = await import('mammoth');
-        const arrayBuffer = await blob.arrayBuffer();
-        const result = await convertToHtml({ arrayBuffer });
-        setPreview(prev => ({ ...prev, content: result.value, loading: false }));
-      } else if (['xls', 'xlsx', 'csv'].includes(ext || '')) {
-        const XLSX = await import('xlsx');
-        const arrayBuffer = await blob.arrayBuffer();
-        const workbook = XLSX.read(arrayBuffer, { type: 'array' });
-        let htmlContent = '<div class="overflow-x-auto border rounded">';
-        workbook.SheetNames.forEach((name) => {
-          htmlContent += `<div class="p-4 border-b bg-slate-50 font-bold">${name}</div>`;
-          htmlContent += XLSX.utils.sheet_to_html(workbook.Sheets[name]);
-        });
-        setPreview(prev => ({ ...prev, content: htmlContent + '</div>', loading: false }));
+      const html = await documentToSafeHtml(blob, doc.originalName);
+      if (html !== null) {
+        setPreview(prev => ({ ...prev, content: html, loading: false }));
       } else {
-        const url = window.URL.createObjectURL(blob);
-        setPreview(prev => ({ ...prev, url, loading: false }));
+        // null pour les formats sans aperçu intégré : « Aperçu non disponible »
+        setPreview(prev => ({ ...prev, url: inlineObjectUrl(blob, doc.originalName), loading: false }));
       }
     } catch {
       toast.error("Impossible de charger l'aperçu");
@@ -175,8 +164,8 @@ const PrivateSpace: React.FC = () => {
       toast.success("Document mis à jour avec succès");
       fetchDocs();
       setPreview(p => ({ ...p, editMode: false }));
-    } catch (err: any) { 
-        const msg = err.response?.data?.message;
+    } catch (err) { 
+        const msg = getErrorMessage(err);
         toast.error(Array.isArray(msg) ? msg[0] : (msg || "Erreur de mise à jour"));
     }
   };
@@ -294,7 +283,8 @@ const PrivateSpace: React.FC = () => {
                   <td className="p-4 text-center">
                     <Checkbox checked={selectedIds.has(doc.id)} onCheckedChange={() => {
                       const newSet = new Set(selectedIds);
-                      newSet.has(doc.id) ? newSet.delete(doc.id) : newSet.add(doc.id);
+                      if (newSet.has(doc.id)) newSet.delete(doc.id);
+                      else newSet.add(doc.id);
                       setSelectedIds(newSet);
                     }} />
                   </td>
@@ -351,14 +341,16 @@ const PrivateSpace: React.FC = () => {
                 <Button variant={preview.editMode ? "secondary" : "default"} size="sm" onClick={() => setPreview(p => ({...p, editMode: !p.editMode}))}>
                   {preview.editMode ? "Quitter l'édition" : "Détails / Modifier"}
                 </Button>
-                <Button variant="ghost" size="icon" onClick={() => setPreview({ doc: null, url: null, content: null, loading: false, editMode: false })}><X /></Button>
+                <Button variant="ghost" size="icon" onClick={() => { if (preview.url) URL.revokeObjectURL(preview.url); setPreview({ doc: null, url: null, content: null, loading: false, editMode: false }); }}><X /></Button>
               </div>
             </div>
             <div className="flex-1 flex overflow-hidden">
               <div className="flex-1 bg-slate-50 relative overflow-auto p-4 flex justify-center">
                 {preview.loading ? <Loader2 className="w-10 h-10 animate-spin mt-20" /> : 
                  preview.content ? <div className="bg-white p-10 rounded shadow-sm w-full max-w-4xl" dangerouslySetInnerHTML={{ __html: preview.content }} /> :
-                 preview.url ? <iframe src={preview.url} className="w-full h-full bg-white rounded border-none shadow-sm" /> : 
+                 preview.url ? (inlineKind(preview.doc?.originalName) === "image"
+                   ? <img src={preview.url} alt={preview.doc?.originalName ?? ""} className="max-h-full max-w-full object-contain" />
+                   : <iframe src={preview.url} title="Aperçu" className="w-full h-full bg-white rounded border-none shadow-sm" />) : 
                  <div className="mt-20 text-slate-400 text-center"><AlertCircle className="mx-auto mb-2" /> Aperçu non disponible</div>}
               </div>
               

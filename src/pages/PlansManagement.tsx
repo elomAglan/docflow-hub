@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { getErrorMessage } from "@/lib/api";
 import { Plan } from "../types/plan";
 import { plansService } from "@/services/plan.service"; // Vérifie le pluriel ici
 import { 
@@ -63,8 +64,8 @@ const PlansManagement: React.FC = () => {
       }
       cancel();
       fetchPlans();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Une erreur est survenue");
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Une erreur est survenue"));
     } finally {
       setLoading(false);
     }

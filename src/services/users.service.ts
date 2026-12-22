@@ -1,4 +1,4 @@
-import { authService } from './authService';
+import { api, unwrap } from '@/lib/api';
 
 // 🔹 Types des permissions
 export type Permission =
@@ -47,7 +47,8 @@ export interface CreateUserPayload {
   password?: string;
   roleId: number;
   companyId?: string;
-  departmentId?: string;
+  /** null : retire l'utilisateur de son département. */
+  departmentId?: string | null;
   isActive?: boolean;
   hasPrivateSpaceAccess?: boolean;
 }
@@ -58,117 +59,35 @@ export interface UpdateUserPayload {
   email?: string;
   password?: string;
   roleId?: number;
-  departmentId?: string;
+  departmentId?: string | null;
   isActive?: boolean;
   hasPrivateSpaceAccess?: boolean;
 }
 
-// 🔹 URL API
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const companyUsersParams = (departmentId?: string) => (departmentId ? { params: { departmentId } } : {});
 
-// 🔹 Headers avec token
-const getAuthHeaders = () => {
-  const token = authService.getToken();
-  if (!token) throw new Error('Session expirée ou token manquant');
-  return {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${token}`,
-  };
-};
-
-// 🔹 Gestion réponse API
-async function handleResponse(res: Response) {
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    const error: any = new Error(err.message || 'Une erreur est survenue');
-    error.status = res.status;
-    throw error;
-  }
-  return res.json();
-}
-
-// 🔹 usersService
 export const usersService = {
-  // Mon profil
-  getMe: async (): Promise<User> => {
-    const res = await fetch(`${API_URL}/users/me`, {
-      headers: getAuthHeaders(),
-    });
-    return handleResponse(res);
-  },
+  getMe: (): Promise<User> => api.get<User>('/users/me').then(unwrap),
 
-  // 🔹 Tous les utilisateurs d'une entreprise (optionnel : filtrer par departmentId)
-  getAllUsersByCompany: async (departmentId?: string): Promise<User[]> => {
-    const url = departmentId
-      ? `${API_URL}/users/company?departmentId=${departmentId}`
-      : `${API_URL}/users/company`;
+  /** Utilisateurs de l'entreprise, éventuellement filtrés par département. */
+  getAllUsersByCompany: (departmentId?: string): Promise<User[]> =>
+    api.get<User[]>('/users/company', companyUsersParams(departmentId)).then(unwrap),
 
-    const res = await fetch(url, {
-      headers: getAuthHeaders(),
-    });
-    return handleResponse(res);
-  },
+  /** @deprecated Utiliser getAllUsersByCompany. */
+  getUsersByCompany: (departmentId?: string): Promise<User[]> => usersService.getAllUsersByCompany(departmentId),
 
-  // 🔹 Utilisateurs d'une entreprise (ancienne méthode)
-  getUsersByCompany: async (departmentId?: string): Promise<User[]> => {
-    const url = departmentId 
-      ? `${API_URL}/users/company?departmentId=${departmentId}`
-      : `${API_URL}/users/company`;
+  /** @deprecated Variante avec le département dans le chemin. */
+  getUsersByCompanyAlt: (departmentId?: string): Promise<User[]> =>
+    api.get<User[]>(departmentId ? `/users/company/${encodeURIComponent(departmentId)}` : '/users/company').then(unwrap),
 
-    const res = await fetch(url, { headers: getAuthHeaders() });
-    return handleResponse(res);
-  },
+  createUser: (data: CreateUserPayload): Promise<User> => api.post<User>('/users', data).then(unwrap),
 
-  // 🔹 ALTERNATIVE
-  getUsersByCompanyAlt: async (departmentId?: string): Promise<User[]> => {
-    const url = departmentId 
-      ? `${API_URL}/users/company/${departmentId}`
-      : `${API_URL}/users/company`;
+  updateUser: (id: string, data: UpdateUserPayload): Promise<User> =>
+    api.patch<User>(id === 'me' ? '/users/me' : `/users/${id}`, data).then(unwrap),
 
-    const res = await fetch(url, { headers: getAuthHeaders() });
-    return handleResponse(res);
-  },
+  deleteUser: (id: string): Promise<{ message: string }> =>
+    api.delete<{ message: string }>(`/users/${id}`).then(unwrap),
 
-  // Créer un utilisateur
-  createUser: async (data: CreateUserPayload): Promise<User> => {
-    const res = await fetch(`${API_URL}/users`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(data),
-    });
-    return handleResponse(res);
-  },
-
-  // Mettre à jour un utilisateur
-  updateUser: async (id: string, data: UpdateUserPayload): Promise<User> => {
-    const endpoint = id === 'me' ? `${API_URL}/users/me` : `${API_URL}/users/${id}`;
-    const res = await fetch(endpoint, {
-      method: 'PATCH',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(data),
-    });
-    return handleResponse(res);
-  },
-
-  // Supprimer un utilisateur
-  deleteUser: async (id: string): Promise<{ message: string }> => {
-    const res = await fetch(`${API_URL}/users/${id}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders(),
-    });
-    return handleResponse(res);
-  },
-
-  // Changer son mot de passe
-  changePassword: async (
-    currentPassword: string,
-    newPassword: string
-  ): Promise<{ message: string }> => {
-    const res = await fetch(`${API_URL}/users/me/password`, {
-      method: 'PATCH',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ currentPassword, newPassword }),
-    });
-    return handleResponse(res);
-  },
+  changePassword: (currentPassword: string, newPassword: string): Promise<{ message: string }> =>
+    api.patch<{ message: string }>('/users/me/password', { currentPassword, newPassword }).then(unwrap),
 };

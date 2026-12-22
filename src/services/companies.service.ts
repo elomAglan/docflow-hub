@@ -1,3 +1,5 @@
+import { api, unwrap } from "@/lib/api";
+
 // 1. Les Interfaces
 export interface Plan {
   id: string;
@@ -22,7 +24,7 @@ export interface Company {
   isActive: boolean;
   usersCount: number;
   storageUsed: number;
-  users?: any[];
+  users?: unknown[];
 }
 
 export interface Admin {
@@ -51,65 +53,16 @@ export interface CreateCompanyResponse {
 }
 
 // 2. Les Constantes et Utilitaires (Indispensables pour corriger tes erreurs)
-const API_URL = "http://localhost:3000";
-
-const getHeaders = () => {
-  const token = localStorage.getItem("token");
-  const headers: HeadersInit = {
-    "Content-Type": "application/json",
-  };
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-  return headers;
-};
-
-const handleResponse = async <T>(res: Response): Promise<T> => {
-  const data = await res.json();
-  if (!res.ok) {
-    const errorMsg = Array.isArray(data.message) ? data.message[0] : data.message;
-    throw new Error(errorMsg || "Erreur serveur");
-  }
-  return data as T;
-};
-
-// 3. Le Service
 export const companiesService = {
-  /** 🔹 Crée une nouvelle entreprise (SuperAdmin) */
-  createCompany: async (data: CreateCompanyData): Promise<CreateCompanyResponse> => {
-    const res = await fetch(`${API_URL}/companies`, {
-      method: "POST",
-      headers: getHeaders(),
-      body: JSON.stringify(data),
-    });
-    return handleResponse<CreateCompanyResponse>(res);
-  },
+  /** Crée une entreprise et son administrateur (Super Admin). */
+  createCompany: (data: CreateCompanyData): Promise<CreateCompanyResponse> =>
+    api.post<CreateCompanyResponse>("/companies", data).then(unwrap),
 
-  /** 🔹 Récupérer l'organisation de l'utilisateur actuel */
-  getMyCompany: async (): Promise<Company> => {
-    const res = await fetch(`${API_URL}/companies/me`, {
-      method: "GET",
-      headers: getHeaders(),
-    });
-    return handleResponse<Company>(res);
-  },
+  getMyCompany: (): Promise<Company> => api.get<Company>("/companies/me").then(unwrap),
 
-  /** 🔹 Mettre à jour son organisation */
-  updateMyCompany: async (data: Partial<Omit<Company, 'id' | 'plan' | 'isActive' | 'usersCount'>>): Promise<Company> => {
-    const res = await fetch(`${API_URL}/companies/me`, {
-      method: "PATCH",
-      headers: getHeaders(),
-      body: JSON.stringify(data),
-    });
-    return handleResponse<Company>(res);
-  },
+  updateMyCompany: (data: Partial<Omit<Company, "id" | "plan" | "isActive" | "usersCount">>): Promise<Company> =>
+    api.patch<Company>("/companies/me", data).then(unwrap),
 
-  /** 🔹 Liste globale (SuperAdmin) */
-  getAllCompanies: async (): Promise<Company[]> => {
-    const res = await fetch(`${API_URL}/companies`, {
-      method: "GET",
-      headers: getHeaders(),
-    });
-    return handleResponse<Company[]>(res);
-  },
+  /** Liste de toutes les entreprises (Super Admin). */
+  getAllCompanies: (): Promise<Company[]> => api.get<Company[]>("/companies").then(unwrap),
 };
